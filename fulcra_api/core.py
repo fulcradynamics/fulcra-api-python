@@ -5,6 +5,7 @@ import io
 import json
 import os
 import os.path
+import secrets
 import urllib.parse
 import urllib.request
 import webbrowser
@@ -2837,6 +2838,54 @@ class FulcraAPI(FulcraDataAccessMixin):
             f"user/v1alpha1/annotation/{annotation_id}/cancel_deletion", method="POST"
         )
         return json.loads(resp)
+
+    def get_webhooks(self) -> list[dict]:
+        """List the authenticated user's webhook subscriptions (without secrets)."""
+        return json.loads(self.fulcra_api("/input/v1/webhook"))
+
+    def get_webhook_events(self) -> list[dict]:
+        """List subscribable events and JSON Schemas for their filter arguments."""
+        return json.loads(self.fulcra_api("/input/v1/webhook/events"))
+
+    def create_webhook(self, body: dict) -> dict:
+        """Create or refresh a subscription, returning its effective signing secret.
+
+        The body contains url, event, and optional arguments, delivery_format,
+        expires_at, and secret. If secret is omitted, generate one securely.
+        Creating the same URL/event/arguments refreshes the subscription and
+        replaces its secret. Save the result: subsequent reads omit the secret.
+        """
+        body = dict(body)
+        if "secret" not in body:
+            body["secret"] = secrets.token_urlsafe(32)
+        self._validate_webhook_secret(body["secret"])
+        result = json.loads(
+            self.fulcra_api("/input/v1/webhook", method="POST", data=body)
+        )
+        return {**result, "secret": body["secret"]}
+
+    def update_webhook(self, webhook_id: str, body: dict) -> dict:
+        """Update secret, delivery_format, or expires_at; omitted fields stay unchanged.
+
+        An explicit expires_at=None removes expiry. The returned subscription
+        does not include the secret.
+        """
+        if "secret" in body:
+            self._validate_webhook_secret(body["secret"])
+        return json.loads(
+            self.fulcra_api(
+                f"/input/v1/webhook/{webhook_id}", method="PATCH", data=body
+            )
+        )
+
+    def delete_webhook(self, webhook_id: str) -> None:
+        """Permanently delete a webhook subscription."""
+        self.fulcra_api(f"/input/v1/webhook/{webhook_id}", method="DELETE")
+
+    @staticmethod
+    def _validate_webhook_secret(secret: str) -> None:
+        if not isinstance(secret, str) or not 24 <= len(secret) <= 256:
+            raise ValueError("Webhook secret must be between 24 and 256 characters")
 
     def create_data_type(self, base_type: str, body: dict) -> dict:
         """

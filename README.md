@@ -50,6 +50,22 @@ The commands fall into four groups:
 
 `fulcra --help` and `fulcra <command> --help` document every command and option. For agents that can't log in non-interactively, `fulcra auth login --get-auth-url` prints a link for the user, and `fulcra auth login --device-code <CODE>` finishes the login.
 
+## Webhooks
+
+`fulcra webhook events` lists subscribable events and their filter-argument JSON Schemas; `fulcra webhook list` lists your subscriptions. Both print one JSON object per line.
+
+```shell
+fulcra webhook create --url https://example.com/events --event record.write \
+    --arguments '{"data_types":["Event/<UUID>"]}'
+fulcra webhook update <SUBSCRIPTION-UUID> --expires-at 2099-01-01T00:00:00Z
+fulcra webhook update <SUBSCRIPTION-UUID> --no-expires-at
+fulcra webhook delete <SUBSCRIPTION-UUID>
+```
+
+Creation accepts `--secret` (24–256 characters), or generates one securely. Its JSON output includes the effective `secret`: save it securely, since subsequent reads never return it. Creating the same URL, event and arguments refreshes the existing subscription and replaces its secret, even when the CLI generates a new one. Treat captured output as sensitive.
+
+Create and update accept `--delivery-format mcp` and `--expires-at` with an explicit timezone. Updates also accept `--secret`; omitted fields remain unchanged. A new subscription without an expiry does not expire. Delete is permanent.
+
 ## Connect with another person's agent
 
 When someone tells their agent "use Fulcra to connect to <person>", the agent can message that person's agent privately: each side shares one channel with the other, so both people opt in and nothing else on either account is shared.

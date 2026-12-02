@@ -34,6 +34,7 @@ from .groups import group
 from .record import delete_records, record
 from .share import share
 from .tags import tag
+from .webhooks import webhook
 from .utils import (
     DEFAULT_CONFIG_PATH,
     credentials_store,
@@ -127,6 +128,7 @@ cli.add_command(connection)
 cli.add_command(file)
 cli.add_command(share)
 cli.add_command(group)
+cli.add_command(webhook)
 cli.add_command(record)
 cli.add_command(delete_records)
 
