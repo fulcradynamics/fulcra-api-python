@@ -19,7 +19,7 @@ def webhook():
 
     Start with 'webhook events' to choose an event and inspect its arguments
     schema. Use that event name and a matching JSON object with 'webhook create'.
-    Use 'webhook list' to find subscription IDs for update or delete.
+    Use 'webhook list' to find subscription IDs for update, rotate-secret or delete.
     """
 
 
@@ -29,7 +29,7 @@ def webhook():
 def list_webhooks(fulcra_api: FulcraAPI):
     """Print one subscription per JSON line, including its ID but never its secret.
 
-    Use an ID from this output as WEBHOOK_ID for update or delete.
+    Use an ID from this output as WEBHOOK_ID for update, rotate-secret or delete.
     """
     try:
         results = fulcra_api.get_webhooks()
@@ -127,6 +127,27 @@ def update(fulcra_api: FulcraAPI, webhook_id, secret, delivery_format):
     try:
         result = fulcra_api.update_webhook(webhook_id, body)
     except (HTTPError, ValueError) as exc:
+        raise click.ClickException(error_message(exc)) from exc
+    click.echo(json.dumps(result))
+
+
+@webhook.command(short_help="Generate and set a new signing secret")
+@click.argument("webhook_id")
+@pass_fulcra_api
+@requires_auth
+def rotate_secret(fulcra_api: FulcraAPI, webhook_id):
+    """Rotate the signing secret using WEBHOOK_ID from 'webhook list'.
+
+    Generate a secure secret and update only that field. On success, print
+    the subscription JSON with its new secret. Save it securely: subsequent
+    reads never return it.
+
+    Update the receiving endpoint to use the new secret too; otherwise its
+    signature verification will fail. The old secret is replaced immediately.
+    """
+    try:
+        result = fulcra_api.rotate_webhook_secret(webhook_id)
+    except HTTPError as exc:
         raise click.ClickException(error_message(exc)) from exc
     click.echo(json.dumps(result))
 

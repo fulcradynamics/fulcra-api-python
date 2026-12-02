@@ -80,7 +80,7 @@ def test_delete_accepts_empty_response():
     assert captured["path"] == "/input/v1/webhook/subscription"
 
 
-@pytest.mark.parametrize("operation", ["create", "update"])
+@pytest.mark.parametrize("operation", ["create", "update", "rotate"])
 def test_write_follows_303_with_authenticated_get(monkeypatch, operation):
     client = offline_client()
     requests = []
@@ -98,6 +98,8 @@ def test_write_follows_303_with_authenticated_get(monkeypatch, operation):
         result = client.create_webhook(
             {"url": "https://example.com", "event": "record.write"}
         )
+    elif operation == "rotate":
+        result = client.rotate_webhook_secret("subscription")
     else:
         result = client.update_webhook("subscription", {"expires_at": None})
     assert result["id"] == "subscription"
@@ -111,7 +113,14 @@ def test_write_follows_303_with_authenticated_get(monkeypatch, operation):
 
 
 def test_group_has_only_approved_commands():
-    assert set(webhook.commands) == {"list", "events", "create", "update", "delete"}
+    assert set(webhook.commands) == {
+        "list",
+        "events",
+        "create",
+        "update",
+        "rotate-secret",
+        "delete",
+    }
     assert cli.commands["webhook"] is webhook
 
 
@@ -121,8 +130,9 @@ def test_group_has_only_approved_commands():
         ([], "webhook events"),
         (["events"], "do not pass the schema itself"),
         (["create"], "validation errors are shown by the CLI"),
-        (["list"], "WEBHOOK_ID for update or delete"),
+        (["list"], "WEBHOOK_ID for update, rotate-secret or delete"),
         (["update"], "Omitted fields stay unchanged"),
+        (["rotate-secret"], "Update the receiving endpoint"),
         (["delete"], "without a confirmation prompt"),
     ],
 )
@@ -288,6 +298,7 @@ def test_cli_delete():
         ["events"],
         ["create", "--url", "https://example.com", "--event", "record.write"],
         ["update", "subscription", "--delivery-format", "mcp"],
+        ["rotate-secret", "subscription"],
         ["delete", "subscription"],
     ],
 )
@@ -309,9 +320,48 @@ def test_cli_api_errors(args):
     assert "HTTP 403: Access denied" in result.output
 
 
-def test_cli_requires_authentication():
+def test_cli_rotate_secret():
+    client = offline_client()
+    subscription = {"id": "subscription", "delivery_format": "mcp"}
+    captured = capture_request(client, json.dumps(subscription).encode())
+    first = CliRunner().invoke(webhook, ["rotate-secret", "subscription"], obj=client)
+    assert first.exit_code == 0, first.output
+    result = json.loads(first.output)
+    assert 24 <= len(result["secret"]) <= 256
+    assert result == {**subscription, "secret": result["secret"]}
+    assert captured["path"] == "/input/v1/webhook/subscription"
+    assert captured["method"] == "PATCH"
+    assert captured["data"] == {"secret": result["secret"]}
+    second = CliRunner().invoke(webhook, ["rotate-secret", "subscription"], obj=client)
+    assert second.exit_code == 0, second.output
+    assert json.loads(second.output)["secret"] != result["secret"]
+
+
+def test_cli_rotation_failure_does_not_print_generated_secret():
+    client = offline_client()
+    attempted = {}
+
+    def fail(path, method="GET", data=None):
+        attempted.update(data)
+        raise HTTPError(
+            "https://api.example.com",
+            500,
+            "Server Error",
+            {},
+            io.BytesIO(b'{"detail":"Update failed"}'),
+        )
+
+    client.fulcra_api = fail
+    result = CliRunner().invoke(webhook, ["rotate-secret", "subscription"], obj=client)
+    assert result.exit_code == 1
+    assert "HTTP 500: Update failed" in result.output
+    assert attempted["secret"] not in result.output
+
+
+@pytest.mark.parametrize("command", [["list"], ["rotate-secret", "subscription"]])
+def test_cli_requires_authentication(command):
     client = offline_client()
     client.fulcra_credentials = None
-    result = CliRunner().invoke(webhook, ["list"], obj=client)
+    result = CliRunner().invoke(webhook, command, obj=client)
     assert result.exit_code == 1
     assert "auth login" in result.output

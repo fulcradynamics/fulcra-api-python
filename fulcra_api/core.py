@@ -2878,6 +2878,16 @@ class FulcraAPI(FulcraDataAccessMixin):
             )
         )
 
+    def rotate_webhook_secret(self, webhook_id: str) -> dict:
+        """Generate and set a signing secret, returning it with the subscription.
+
+        Update the receiving endpoint to use the returned secret for signature
+        verification. All other subscription fields are left unchanged.
+        """
+        secret = secrets.token_urlsafe(32)
+        result = self.update_webhook(webhook_id, {"secret": secret})
+        return {**result, "secret": secret}
+
     def delete_webhook(self, webhook_id: str) -> None:
         """Permanently delete a webhook subscription."""
         self.fulcra_api(f"/input/v1/webhook/{webhook_id}", method="DELETE")
