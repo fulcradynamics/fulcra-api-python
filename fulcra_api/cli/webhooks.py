@@ -70,14 +70,9 @@ def events(fulcra_api: FulcraAPI):
 @click.option(
     "--secret", help="Signing secret (24–256 characters); generated if omitted"
 )
-@click.option(
-    "--delivery-format",
-    type=click.Choice(["mcp"]),
-    help="Delivery format (server default: mcp)",
-)
 @pass_fulcra_api
 @requires_auth
-def create(fulcra_api: FulcraAPI, url, event, arguments, secret, delivery_format):
+def create(fulcra_api: FulcraAPI, url, event, arguments, secret):
     """Create a subscription and print its JSON, including the effective secret.
 
     First run 'webhook events'. Choose an event and inspect its arguments JSON
@@ -93,8 +88,6 @@ def create(fulcra_api: FulcraAPI, url, event, arguments, secret, delivery_format
         body["arguments"] = parse_json_object(arguments, "--arguments")
     if secret is not None:
         body["secret"] = secret
-    if delivery_format is not None:
-        body["delivery_format"] = delivery_format
     try:
         result = fulcra_api.create_webhook(body)
     except (HTTPError, ValueError) as exc:
@@ -104,28 +97,19 @@ def create(fulcra_api: FulcraAPI, url, event, arguments, secret, delivery_format
 
 @webhook.command(short_help="Update a webhook subscription")
 @click.argument("webhook_id")
-@click.option("--secret", help="New signing secret (24–256 characters)")
-@click.option(
-    "--delivery-format", type=click.Choice(["mcp"]), help="New delivery format"
-)
+@click.option("--secret", required=True, help="New signing secret (24–256 characters)")
 @pass_fulcra_api
 @requires_auth
-def update(fulcra_api: FulcraAPI, webhook_id, secret, delivery_format):
+def update(fulcra_api: FulcraAPI, webhook_id, secret):
     """Update a subscription using WEBHOOK_ID from 'webhook list'.
 
-    Only secret and delivery format can change. Omitted fields stay unchanged.
+    Set --secret to a secret you supply; all other fields stay unchanged.
+    Use 'webhook rotate-secret' to generate a secure secret instead.
     To change URL, event or arguments, create a new subscription and delete
     the old one.
     """
-    body = {}
-    if secret is not None:
-        body["secret"] = secret
-    if delivery_format is not None:
-        body["delivery_format"] = delivery_format
-    if not body:
-        raise click.UsageError("Must specify at least one option to update")
     try:
-        result = fulcra_api.update_webhook(webhook_id, body)
+        result = fulcra_api.update_webhook(webhook_id, {"secret": secret})
     except (HTTPError, ValueError) as exc:
         raise click.ClickException(error_message(exc)) from exc
     click.echo(json.dumps(result))

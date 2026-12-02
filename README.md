@@ -64,7 +64,7 @@ fulcra webhook delete <SUBSCRIPTION-UUID>
 
 Creation accepts `--secret` (24–256 characters), or generates one securely. Its JSON output includes the effective `secret`: save it securely, since subsequent reads never return it. Creating the same URL, event and arguments refreshes the existing subscription and replaces its secret, even when the CLI generates a new one. Treat captured output as sensitive.
 
-Create and update accept `--delivery-format mcp`. Updates also accept `--secret`; omitted fields remain unchanged. Delete is permanent.
+Use `webhook update --secret` to set a secret you supply; all other fields remain unchanged. Creation uses the API's default delivery format. Delete is permanent.
 
 `fulcra webhook rotate-secret <SUBSCRIPTION-UUID>` securely generates a secret, updates only that field, and prints the subscription with the new secret after a successful update. Save it securely and update the receiving endpoint too: the old secret is replaced immediately, so signature verification with it will fail.
 

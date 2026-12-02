@@ -131,7 +131,7 @@ def test_group_has_only_approved_commands():
         (["events"], "do not pass the schema itself"),
         (["create"], "validation errors are shown by the CLI"),
         (["list"], "WEBHOOK_ID for update, rotate-secret or delete"),
-        (["update"], "Omitted fields stay unchanged"),
+        (["update"], "all other fields stay unchanged"),
         (["rotate-secret"], "Update the receiving endpoint"),
         (["delete"], "without a confirmation prompt"),
     ],
@@ -162,13 +162,16 @@ def test_cli_discovery_is_json_lines(command):
         ["update", "subscription"],
     ],
 )
-@pytest.mark.parametrize("option", ["--expires-at", "--no-expires-at"])
-def test_cli_does_not_expose_expiry(command, option):
+@pytest.mark.parametrize(
+    "option", ["--expires-at", "--no-expires-at", "--delivery-format"]
+)
+def test_cli_does_not_expose_internal_controls(command, option):
     client = offline_client()
     captured = capture_request(client)
     help_result = CliRunner().invoke(webhook, [command[0], "--help"])
     assert help_result.exit_code == 0
     assert "expir" not in help_result.output
+    assert "--delivery-format" not in help_result.output
     result = CliRunner().invoke(webhook, [*command, option], obj=client)
     assert result.exit_code == 2
     assert "No such option" in result.output
@@ -192,8 +195,6 @@ def test_cli_create_options_and_secret():
             '{"data_types":["Event/example"]}',
             "--secret",
             secret,
-            "--delivery-format",
-            "mcp",
         ],
         obj=client,
     )
@@ -204,7 +205,6 @@ def test_cli_create_options_and_secret():
         "event": "record.write",
         "secret": secret,
         "arguments": {"data_types": ["Event/example"]},
-        "delivery_format": "mcp",
     }
 
 
@@ -221,32 +221,21 @@ def test_cli_create_generates_secret():
     assert set(captured["data"]) == {"url", "event", "secret"}
 
 
-@pytest.mark.parametrize(
-    "options,body",
-    [
-        (["--secret", "s" * 24], {"secret": "s" * 24}),
-        (["--delivery-format", "mcp"], {"delivery_format": "mcp"}),
-        (
-            ["--secret", "s" * 24, "--delivery-format", "mcp"],
-            {"secret": "s" * 24, "delivery_format": "mcp"},
-        ),
-    ],
-)
-def test_cli_update(options, body):
+def test_cli_update_changes_only_secret():
     client = offline_client()
     captured = capture_request(client, b'{"id":"subscription"}')
     result = CliRunner().invoke(
-        webhook, ["update", "subscription", *options], obj=client
+        webhook, ["update", "subscription", "--secret", "s" * 24], obj=client
     )
     assert result.exit_code == 0, result.output
-    assert captured["data"] == body
+    assert captured["data"] == {"secret": "s" * 24}
     assert json.loads(result.output) == {"id": "subscription"}
 
 
 @pytest.mark.parametrize(
     "args,expected",
     [
-        (["update", "subscription"], "at least one"),
+        (["update", "subscription"], "Missing option"),
         (
             [
                 "create",
@@ -297,7 +286,7 @@ def test_cli_delete():
         ["list"],
         ["events"],
         ["create", "--url", "https://example.com", "--event", "record.write"],
-        ["update", "subscription", "--delivery-format", "mcp"],
+        ["update", "subscription", "--secret", "s" * 24],
         ["rotate-secret", "subscription"],
         ["delete", "subscription"],
     ],
