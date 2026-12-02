@@ -1388,7 +1388,10 @@ class FulcraAPI(FulcraDataAccessMixin):
             raise Exception("Authorization failed. Re-run these calls") from exc
 
     def get_authorization_code_url(
-        self, redirect_uri: str, state: Optional[str] = None
+        self,
+        redirect_uri: str,
+        state: Optional[str] = None,
+        sign_up_screen: bool = True,
     ) -> str:
         """
         Generates the URL to redirect the user to for the Authorization Code Grant flow.
@@ -1403,11 +1406,15 @@ class FulcraAPI(FulcraDataAccessMixin):
                           This must be registered in your Auth0 application settings.
             state: An opaque value used to maintain state between the request and
                    the callback. It's also used to prevent CSRF attacks.
+            sign_up_screen: Open the sign-up screen instead of sign-in. It links
+                            to sign-in for users who already have an account.
 
         Returns:
             The authorization URL.
         """
-        return self.oidc.make_authorization_code_url(redirect_uri, state)
+        return self.oidc.make_authorization_code_url(
+            redirect_uri, state, sign_up_screen
+        )
 
     def set_cached_access_token(self, token: str):
         """Deprecated. Directly set access token on credentials."""

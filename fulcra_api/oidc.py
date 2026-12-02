@@ -126,7 +126,10 @@ class FulcraOIDCProvider:
         return creds
 
     def make_authorization_code_url(
-        self, redirect_uri: str, state: Optional[str] = None
+        self,
+        redirect_uri: str,
+        state: Optional[str] = None,
+        sign_up_screen: bool = True,
     ) -> str:
         params = {
             "client_id": self.client_id,
@@ -137,6 +140,8 @@ class FulcraOIDCProvider:
         }
         if state:
             params["state"] = state
+        if sign_up_screen:
+            params["screen_hint"] = "signup"
 
         return f"https://{self.domain}/authorize?{urllib.parse.urlencode(params)}"
 
