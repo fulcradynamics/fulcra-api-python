@@ -145,6 +145,27 @@ def test_cli_discovery_is_json_lines(command):
     ]
 
 
+@pytest.mark.parametrize(
+    "command",
+    [
+        ["create", "--url", "https://example.com", "--event", "record.write"],
+        ["update", "subscription"],
+    ],
+)
+@pytest.mark.parametrize("option", ["--expires-at", "--no-expires-at"])
+def test_cli_does_not_expose_expiry(command, option):
+    client = offline_client()
+    captured = capture_request(client)
+    help_result = CliRunner().invoke(webhook, [command[0], "--help"])
+    assert help_result.exit_code == 0
+    assert "expir" not in help_result.output
+    result = CliRunner().invoke(webhook, [*command, option], obj=client)
+    assert result.exit_code == 2
+    assert "No such option" in result.output
+    assert option in result.output
+    assert captured == {}
+
+
 def test_cli_create_options_and_secret():
     client = offline_client()
     captured = capture_request(client, b'{"id":"subscription"}')
@@ -163,8 +184,6 @@ def test_cli_create_options_and_secret():
             secret,
             "--delivery-format",
             "mcp",
-            "--expires-at",
-            "2099-01-01T00:00:00Z",
         ],
         obj=client,
     )
@@ -176,7 +195,6 @@ def test_cli_create_options_and_secret():
         "secret": secret,
         "arguments": {"data_types": ["Event/example"]},
         "delivery_format": "mcp",
-        "expires_at": "2099-01-01T00:00:00+00:00",
     }
 
 
@@ -196,11 +214,8 @@ def test_cli_create_generates_secret():
 @pytest.mark.parametrize(
     "options,body",
     [
-        (["--no-expires-at"], {"expires_at": None}),
-        (
-            ["--expires-at", "2099-01-01T00:00:00Z"],
-            {"expires_at": "2099-01-01T00:00:00+00:00"},
-        ),
+        (["--secret", "s" * 24], {"secret": "s" * 24}),
+        (["--delivery-format", "mcp"], {"delivery_format": "mcp"}),
         (
             ["--secret", "s" * 24, "--delivery-format", "mcp"],
             {"secret": "s" * 24, "delivery_format": "mcp"},
@@ -222,16 +237,6 @@ def test_cli_update(options, body):
     "args,expected",
     [
         (["update", "subscription"], "at least one"),
-        (
-            [
-                "update",
-                "subscription",
-                "--expires-at",
-                "2099-01-01T00:00:00Z",
-                "--no-expires-at",
-            ],
-            "cannot",
-        ),
         (
             [
                 "create",
@@ -256,7 +261,6 @@ def test_cli_update(options, body):
             ],
             "Invalid JSON",
         ),
-        (["update", "subscription", "--expires-at", "2099-01-01"], "timezone"),
         (["update", "subscription", "--secret", "short"], "24"),
     ],
 )
@@ -283,7 +287,7 @@ def test_cli_delete():
         ["list"],
         ["events"],
         ["create", "--url", "https://example.com", "--event", "record.write"],
-        ["update", "subscription", "--no-expires-at"],
+        ["update", "subscription", "--delivery-format", "mcp"],
         ["delete", "subscription"],
     ],
 )

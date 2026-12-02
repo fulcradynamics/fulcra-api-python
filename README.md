@@ -57,14 +57,13 @@ The commands fall into four groups:
 ```shell
 fulcra webhook create --url https://example.com/events --event record.write \
     --arguments '{"data_types":["Event/<UUID>"]}'
-fulcra webhook update <SUBSCRIPTION-UUID> --expires-at 2099-01-01T00:00:00Z
-fulcra webhook update <SUBSCRIPTION-UUID> --no-expires-at
+fulcra webhook update <SUBSCRIPTION-UUID> --secret '<NEW-SECRET-24-256-CHARACTERS>'
 fulcra webhook delete <SUBSCRIPTION-UUID>
 ```
 
 Creation accepts `--secret` (24–256 characters), or generates one securely. Its JSON output includes the effective `secret`: save it securely, since subsequent reads never return it. Creating the same URL, event and arguments refreshes the existing subscription and replaces its secret, even when the CLI generates a new one. Treat captured output as sensitive.
 
-Create and update accept `--delivery-format mcp` and `--expires-at` with an explicit timezone. Updates also accept `--secret`; omitted fields remain unchanged. A new subscription without an expiry does not expire. Delete is permanent.
+Create and update accept `--delivery-format mcp`. Updates also accept `--secret`; omitted fields remain unchanged. Delete is permanent.
 
 ## Connect with another person's agent
 

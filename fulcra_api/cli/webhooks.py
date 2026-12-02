@@ -7,7 +7,6 @@ from fulcra_api.core import FulcraAPI
 
 from .utils import (
     error_message,
-    parse_iso_time,
     parse_json_object,
     pass_fulcra_api,
     requires_auth,
@@ -76,12 +75,9 @@ def events(fulcra_api: FulcraAPI):
     type=click.Choice(["mcp"]),
     help="Delivery format (server default: mcp)",
 )
-@click.option("--expires-at", help="Expiry in ISO8601 format, including timezone")
 @pass_fulcra_api
 @requires_auth
-def create(
-    fulcra_api: FulcraAPI, url, event, arguments, secret, delivery_format, expires_at
-):
+def create(fulcra_api: FulcraAPI, url, event, arguments, secret, delivery_format):
     """Create a subscription and print its JSON, including the effective secret.
 
     First run 'webhook events'. Choose an event and inspect its arguments JSON
@@ -99,8 +95,6 @@ def create(
         body["secret"] = secret
     if delivery_format is not None:
         body["delivery_format"] = delivery_format
-    if expires_at is not None:
-        body["expires_at"] = parse_iso_time(expires_at, "expiry").isoformat()
     try:
         result = fulcra_api.create_webhook(body)
     except (HTTPError, ValueError) as exc:
@@ -114,35 +108,20 @@ def create(
 @click.option(
     "--delivery-format", type=click.Choice(["mcp"]), help="New delivery format"
 )
-@click.option("--expires-at", help="New expiry in ISO8601 format, including timezone")
-@click.option("--no-expires-at", is_flag=True, help="Remove the subscription's expiry")
 @pass_fulcra_api
 @requires_auth
-def update(
-    fulcra_api: FulcraAPI,
-    webhook_id,
-    secret,
-    delivery_format,
-    expires_at,
-    no_expires_at,
-):
+def update(fulcra_api: FulcraAPI, webhook_id, secret, delivery_format):
     """Update a subscription using WEBHOOK_ID from 'webhook list'.
 
-    Only secret, delivery format and expiry can change. Omitted fields stay
-    unchanged. Use --no-expires-at to remove expiry. To change URL, event or
-    arguments, create a new subscription and delete the old one.
+    Only secret and delivery format can change. Omitted fields stay unchanged.
+    To change URL, event or arguments, create a new subscription and delete
+    the old one.
     """
-    if expires_at is not None and no_expires_at:
-        raise click.UsageError("--expires-at cannot be used with --no-expires-at")
     body = {}
     if secret is not None:
         body["secret"] = secret
     if delivery_format is not None:
         body["delivery_format"] = delivery_format
-    if expires_at is not None:
-        body["expires_at"] = parse_iso_time(expires_at, "expiry").isoformat()
-    elif no_expires_at:
-        body["expires_at"] = None
     if not body:
         raise click.UsageError("Must specify at least one option to update")
     try:
