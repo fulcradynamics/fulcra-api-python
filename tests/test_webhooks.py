@@ -115,6 +115,24 @@ def test_group_has_only_approved_commands():
     assert cli.commands["webhook"] is webhook
 
 
+@pytest.mark.parametrize(
+    "command,expected",
+    [
+        ([], "webhook events"),
+        (["events"], "do not pass the schema itself"),
+        (["create"], "validation errors are shown by the CLI"),
+        (["list"], "WEBHOOK_ID for update or delete"),
+        (["update"], "Omitted fields stay unchanged"),
+        (["delete"], "without a confirmation prompt"),
+    ],
+)
+def test_help_guides_the_workflow_without_auth(command, expected):
+    result = CliRunner().invoke(webhook, [*command, "--help"])
+    assert result.exit_code == 0, result.output
+    assert expected in " ".join(result.output.split())
+    assert "record.write" not in result.output
+
+
 @pytest.mark.parametrize("command", ["list", "events"])
 def test_cli_discovery_is_json_lines(command):
     client = offline_client()

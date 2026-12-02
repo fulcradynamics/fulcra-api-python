@@ -14,15 +14,24 @@ from .utils import (
 )
 
 
-@click.group(help="Manage webhook subscriptions")
+@click.group()
 def webhook():
-    pass
+    """Manage webhook subscriptions.
+
+    Start with 'webhook events' to choose an event and inspect its arguments
+    schema. Use that event name and a matching JSON object with 'webhook create'.
+    Use 'webhook list' to find subscription IDs for update or delete.
+    """
 
 
 @webhook.command("list", short_help="List your webhook subscriptions")
 @pass_fulcra_api
 @requires_auth
 def list_webhooks(fulcra_api: FulcraAPI):
+    """Print one subscription per JSON line, including its ID but never its secret.
+
+    Use an ID from this output as WEBHOOK_ID for update or delete.
+    """
     try:
         results = fulcra_api.get_webhooks()
     except HTTPError as exc:
@@ -35,7 +44,15 @@ def list_webhooks(fulcra_api: FulcraAPI):
 @pass_fulcra_api
 @requires_auth
 def events(fulcra_api: FulcraAPI):
-    """Discover event types and JSON Schemas for their --arguments filters."""
+    """Print one event per JSON line, with its name, description and arguments schema.
+
+    Pass the event field to 'webhook create --event'. The arguments field is a
+    JSON Schema describing valid filter fields and types for that event. Build
+    a JSON object matching that schema and pass it to 'webhook create --arguments';
+    do not pass the schema itself. Different events may accept different fields.
+
+    This lists event definitions, not past events or webhook deliveries.
+    """
     try:
         results = fulcra_api.get_webhook_events()
     except HTTPError as exc:
@@ -47,7 +64,10 @@ def events(fulcra_api: FulcraAPI):
 @webhook.command(short_help="Create or refresh a webhook subscription")
 @click.option("--url", required=True, help="HTTPS endpoint to deliver events to")
 @click.option("--event", required=True, help="Event name from 'webhook events'")
-@click.option("--arguments", help="Event filter arguments as a JSON object")
+@click.option(
+    "--arguments",
+    help="Filter JSON object matching the selected event's arguments schema from 'webhook events'",
+)
 @click.option(
     "--secret", help="Signing secret (24–256 characters); generated if omitted"
 )
@@ -62,10 +82,15 @@ def events(fulcra_api: FulcraAPI):
 def create(
     fulcra_api: FulcraAPI, url, event, arguments, secret, delivery_format, expires_at
 ):
-    """Print the subscription with its effective secret. Save it securely.
+    """Create a subscription and print its JSON, including the effective secret.
 
-    Reusing the same URL, event and arguments refreshes the subscription and
-    replaces its signing secret. List never returns secrets.
+    First run 'webhook events'. Choose an event and inspect its arguments JSON
+    Schema, then supply --event and, if needed, --arguments with a matching JSON
+    object. Quote the JSON for your shell. The API validates event-specific
+    fields and permissions; validation errors are shown by the CLI.
+
+    Save the returned secret securely: list never returns it. Reusing the same
+    URL, event and arguments refreshes the subscription and replaces its secret.
     """
     body = {"url": url, "event": event}
     if arguments is not None:
@@ -101,7 +126,12 @@ def update(
     expires_at,
     no_expires_at,
 ):
-    """Change only the fields specified; all other fields stay unchanged."""
+    """Update a subscription using WEBHOOK_ID from 'webhook list'.
+
+    Only secret, delivery format and expiry can change. Omitted fields stay
+    unchanged. Use --no-expires-at to remove expiry. To change URL, event or
+    arguments, create a new subscription and delete the old one.
+    """
     if expires_at is not None and no_expires_at:
         raise click.UsageError("--expires-at cannot be used with --no-expires-at")
     body = {}
@@ -127,6 +157,10 @@ def update(
 @pass_fulcra_api
 @requires_auth
 def delete(fulcra_api: FulcraAPI, webhook_id):
+    """Permanently remove a subscription using WEBHOOK_ID from 'webhook list'.
+
+    Deletion takes effect without a confirmation prompt and cannot be undone.
+    """
     try:
         fulcra_api.delete_webhook(webhook_id)
     except HTTPError as exc:
