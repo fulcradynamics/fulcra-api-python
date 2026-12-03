@@ -39,7 +39,7 @@ class FulcraAuthUnavailable(FulcraAuthError):
     """
 
 
-AuthFlow = Literal["signup", "signin"]
+AuthFlow = Literal["signup"]
 
 
 @dataclass
@@ -145,7 +145,7 @@ class FulcraOIDCProvider:
         if state:
             params["state"] = state
         if auth_flow:
-            params["screen_hint"] = {"signup": "signup", "signin": "login"}[auth_flow]
+            params["screen_hint"] = auth_flow
         if force_login:
             params["prompt"] = "login"
 

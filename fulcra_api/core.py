@@ -1407,8 +1407,8 @@ class FulcraAPI(FulcraDataAccessMixin):
                           This must be registered in your Auth0 application settings.
             state: An opaque value used to maintain state between the request and
                    the callback. It's also used to prevent CSRF attacks.
-            auth_flow: Open the `"signup"` or `"signin"` screen; each links to
-                       the other. Omit it for Auth0's default (sign-in).
+            auth_flow: `"signup"` opens the sign-up screen, which links to
+                       sign-in. Omit it for Auth0's default (sign-in).
             force_login: Show the sign-up or sign-in screen even when the user
                          is already signed in. Otherwise a signed-in user goes
                          straight back to `redirect_uri`.

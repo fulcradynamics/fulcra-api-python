@@ -33,19 +33,14 @@ def test_get_authorization_code_url_basic(client: FulcraAPI):
     assert "state" not in query_params
 
 
-@pytest.mark.parametrize(
-    "auth_flow, screen_hint", [("signup", "signup"), ("signin", "login")]
-)
-def test_get_authorization_code_url_auth_flow(
-    client: FulcraAPI, auth_flow, screen_hint
-):
+def test_get_authorization_code_url_sign_up(client: FulcraAPI):
     url_str = client.get_authorization_code_url(
         redirect_uri="https://testing.fulcradynamics.com/callback",
-        auth_flow=auth_flow,
+        auth_flow="signup",
     )
 
     query_params = urllib.parse.parse_qs(urllib.parse.urlparse(url_str).query)
-    assert query_params["screen_hint"] == [screen_hint]
+    assert query_params["screen_hint"] == ["signup"]
 
 
 def test_get_authorization_code_url_force_login(client: FulcraAPI):
