@@ -28,7 +28,43 @@ def test_get_authorization_code_url_basic(client: FulcraAPI):
     assert query_params["scope"] == [client.oidc.scope]
     assert query_params["response_type"] == ["code"]
     assert query_params["redirect_uri"] == [redirect_uri]
+    assert "screen_hint" not in query_params
+    assert "prompt" not in query_params
     assert "state" not in query_params
+
+
+@pytest.mark.parametrize(
+    "auth_flow, screen_hint", [("signin", None), ("signup", ["signup"])]
+)
+def test_get_authorization_code_url_auth_flow(
+    client: FulcraAPI, auth_flow, screen_hint
+):
+    url_str = client.get_authorization_code_url(
+        redirect_uri="https://testing.fulcradynamics.com/callback",
+        auth_flow=auth_flow,
+    )
+
+    query_params = urllib.parse.parse_qs(urllib.parse.urlparse(url_str).query)
+    assert query_params.get("screen_hint") == screen_hint
+
+
+@pytest.mark.parametrize(
+    "prompt, sent",
+    [
+        ("automatic", None),
+        ("login", ["login"]),
+        ("none", ["none"]),
+        ("consent", ["consent"]),
+    ],
+)
+def test_get_authorization_code_url_prompt(client: FulcraAPI, prompt, sent):
+    url_str = client.get_authorization_code_url(
+        redirect_uri="https://testing.fulcradynamics.com/callback",
+        prompt=prompt,
+    )
+
+    query_params = urllib.parse.parse_qs(urllib.parse.urlparse(url_str).query)
+    assert query_params.get("prompt") == sent
 
 
 def test_get_authorization_code_url_with_state(client: FulcraAPI):

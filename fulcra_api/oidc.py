@@ -7,7 +7,7 @@ import urllib.parse
 import urllib.request
 from urllib.error import HTTPError
 from dataclasses import dataclass, field
-from typing import Callable, Optional, Tuple
+from typing import Callable, Literal, Optional, Tuple
 
 from .credentials import FulcraCredentials, jwt_expiration
 from .user_agent import default_user_agent
@@ -37,6 +37,10 @@ class FulcraAuthUnavailable(FulcraAuthError):
     Auth0 couldn't be reached or failed (network error, timeout, 429, 5xx).
     The credentials are probably still good; try again later.
     """
+
+
+AuthFlow = Literal["signin", "signup"]
+Prompt = Literal["automatic", "login", "none", "consent"]
 
 
 @dataclass
@@ -126,7 +130,11 @@ class FulcraOIDCProvider:
         return creds
 
     def make_authorization_code_url(
-        self, redirect_uri: str, state: Optional[str] = None
+        self,
+        redirect_uri: str,
+        state: Optional[str] = None,
+        auth_flow: AuthFlow = "signin",
+        prompt: Prompt = "automatic",
     ) -> str:
         params = {
             "client_id": self.client_id,
@@ -137,6 +145,10 @@ class FulcraOIDCProvider:
         }
         if state:
             params["state"] = state
+        if auth_flow == "signup":
+            params["screen_hint"] = "signup"
+        if prompt != "automatic":
+            params["prompt"] = prompt
 
         return f"https://{self.domain}/authorize?{urllib.parse.urlencode(params)}"
 
