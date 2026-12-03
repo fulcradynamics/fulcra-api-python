@@ -130,6 +130,7 @@ class FulcraOIDCProvider:
         redirect_uri: str,
         state: Optional[str] = None,
         sign_up_screen: bool = True,
+        force_login: bool = False,
     ) -> str:
         params = {
             "client_id": self.client_id,
@@ -142,6 +143,8 @@ class FulcraOIDCProvider:
             params["state"] = state
         if sign_up_screen:
             params["screen_hint"] = "signup"
+        if force_login:
+            params["prompt"] = "login"
 
         return f"https://{self.domain}/authorize?{urllib.parse.urlencode(params)}"
 

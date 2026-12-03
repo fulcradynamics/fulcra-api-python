@@ -29,6 +29,7 @@ def test_get_authorization_code_url_basic(client: FulcraAPI):
     assert query_params["response_type"] == ["code"]
     assert query_params["redirect_uri"] == [redirect_uri]
     assert query_params["screen_hint"] == ["signup"]
+    assert "prompt" not in query_params
     assert "state" not in query_params
 
 
@@ -40,6 +41,16 @@ def test_get_authorization_code_url_sign_in_screen(client: FulcraAPI):
 
     query_params = urllib.parse.parse_qs(urllib.parse.urlparse(url_str).query)
     assert "screen_hint" not in query_params
+
+
+def test_get_authorization_code_url_force_login(client: FulcraAPI):
+    url_str = client.get_authorization_code_url(
+        redirect_uri="https://testing.fulcradynamics.com/callback",
+        force_login=True,
+    )
+
+    query_params = urllib.parse.parse_qs(urllib.parse.urlparse(url_str).query)
+    assert query_params["prompt"] == ["login"]
 
 
 def test_get_authorization_code_url_with_state(client: FulcraAPI):

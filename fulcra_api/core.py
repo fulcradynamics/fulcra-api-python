@@ -1392,6 +1392,7 @@ class FulcraAPI(FulcraDataAccessMixin):
         redirect_uri: str,
         state: Optional[str] = None,
         sign_up_screen: bool = True,
+        force_login: bool = False,
     ) -> str:
         """
         Generates the URL to redirect the user to for the Authorization Code Grant flow.
@@ -1408,12 +1409,15 @@ class FulcraAPI(FulcraDataAccessMixin):
                    the callback. It's also used to prevent CSRF attacks.
             sign_up_screen: Open the sign-up screen instead of sign-in. It links
                             to sign-in for users who already have an account.
+            force_login: Show the sign-up or sign-in screen even when the user
+                         is already signed in. Otherwise a signed-in user goes
+                         straight back to `redirect_uri`.
 
         Returns:
             The authorization URL.
         """
         return self.oidc.make_authorization_code_url(
-            redirect_uri, state, sign_up_screen
+            redirect_uri, state, sign_up_screen, force_login
         )
 
     def set_cached_access_token(self, token: str):
