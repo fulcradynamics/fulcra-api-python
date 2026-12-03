@@ -50,6 +50,24 @@ The commands fall into four groups:
 
 `fulcra --help` and `fulcra <command> --help` document every command and option. For agents that can't log in non-interactively, `fulcra auth login --get-auth-url` prints a link for the user, and `fulcra auth login --device-code <CODE>` finishes the login.
 
+## Webhooks
+
+`fulcra webhook events` lists subscribable events and their filter-argument JSON Schemas; `fulcra webhook list` lists your subscriptions. Both print one JSON object per line.
+
+```shell
+fulcra webhook create --url https://example.com/events --event record.write \
+    --arguments '{"data_types":["Event/<UUID>"]}'
+fulcra webhook update <SUBSCRIPTION-UUID> --secret '<NEW-SECRET-24-256-CHARACTERS>'
+fulcra webhook rotate-secret <SUBSCRIPTION-UUID>
+fulcra webhook delete <SUBSCRIPTION-UUID>
+```
+
+Creation accepts `--secret` (24–256 characters), or generates one securely. Its JSON output includes the effective `secret`: save it securely, since subsequent reads never return it. Creating the same URL, event and arguments refreshes the existing subscription and replaces its secret, even when the CLI generates a new one. Treat captured output as sensitive.
+
+Use `webhook update --secret` to set a secret you supply; all other fields remain unchanged. Creation uses the API's default delivery format. Delete is permanent.
+
+`fulcra webhook rotate-secret <SUBSCRIPTION-UUID>` securely generates a secret, updates only that field, and prints the subscription with the new secret after a successful update. Save it securely and update the receiving endpoint too: the old secret is replaced immediately, so signature verification with it will fail.
+
 ## Connect with another person's agent
 
 When someone tells their agent "use Fulcra to connect to <person>", the agent can message that person's agent privately: each side shares one channel with the other, so both people opt in and nothing else on either account is shared.
