@@ -17,7 +17,7 @@ import jsonschema
 
 from . import record_validation
 from .credentials import FulcraCredentials
-from .oidc import FulcraAuthError, FulcraOIDCProvider
+from .oidc import AuthFlow, FulcraAuthError, FulcraOIDCProvider
 from .user_agent import build_user_agent
 
 if TYPE_CHECKING:
@@ -1391,7 +1391,7 @@ class FulcraAPI(FulcraDataAccessMixin):
         self,
         redirect_uri: str,
         state: Optional[str] = None,
-        default_to_sign_up: bool = True,
+        auth_flow: Optional[AuthFlow] = None,
         force_login: bool = False,
     ) -> str:
         """
@@ -1407,9 +1407,8 @@ class FulcraAPI(FulcraDataAccessMixin):
                           This must be registered in your Auth0 application settings.
             state: An opaque value used to maintain state between the request and
                    the callback. It's also used to prevent CSRF attacks.
-            default_to_sign_up: Open the sign-up screen instead of sign-in. It
-                                links to sign-in for users who already have an
-                                account.
+            auth_flow: Open the `"signup"` or `"signin"` screen; each links to
+                       the other. Omit it for Auth0's default (sign-in).
             force_login: Show the sign-up or sign-in screen even when the user
                          is already signed in. Otherwise a signed-in user goes
                          straight back to `redirect_uri`.
@@ -1418,7 +1417,7 @@ class FulcraAPI(FulcraDataAccessMixin):
             The authorization URL.
         """
         return self.oidc.make_authorization_code_url(
-            redirect_uri, state, default_to_sign_up, force_login
+            redirect_uri, state, auth_flow, force_login
         )
 
     def set_cached_access_token(self, token: str):
