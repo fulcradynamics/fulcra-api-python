@@ -40,6 +40,7 @@ class FulcraAuthUnavailable(FulcraAuthError):
 
 
 AuthFlow = Literal["signup"]
+Prompt = Literal["login", "none", "consent"]
 
 
 @dataclass
@@ -133,7 +134,7 @@ class FulcraOIDCProvider:
         redirect_uri: str,
         state: Optional[str] = None,
         auth_flow: Optional[AuthFlow] = None,
-        force_login: bool = False,
+        prompt: Optional[Prompt] = None,
     ) -> str:
         params = {
             "client_id": self.client_id,
@@ -146,8 +147,8 @@ class FulcraOIDCProvider:
             params["state"] = state
         if auth_flow:
             params["screen_hint"] = auth_flow
-        if force_login:
-            params["prompt"] = "login"
+        if prompt:
+            params["prompt"] = prompt
 
         return f"https://{self.domain}/authorize?{urllib.parse.urlencode(params)}"
 

@@ -17,7 +17,7 @@ import jsonschema
 
 from . import record_validation
 from .credentials import FulcraCredentials
-from .oidc import AuthFlow, FulcraAuthError, FulcraOIDCProvider
+from .oidc import AuthFlow, FulcraAuthError, FulcraOIDCProvider, Prompt
 from .user_agent import build_user_agent
 
 if TYPE_CHECKING:
@@ -1392,7 +1392,7 @@ class FulcraAPI(FulcraDataAccessMixin):
         redirect_uri: str,
         state: Optional[str] = None,
         auth_flow: Optional[AuthFlow] = None,
-        force_login: bool = False,
+        prompt: Optional[Prompt] = None,
     ) -> str:
         """
         Generates the URL to redirect the user to for the Authorization Code Grant flow.
@@ -1409,15 +1409,18 @@ class FulcraAPI(FulcraDataAccessMixin):
                    the callback. It's also used to prevent CSRF attacks.
             auth_flow: `"signup"` opens the sign-up screen, which links to
                        sign-in. Omit it for Auth0's default (sign-in).
-            force_login: Show the sign-up or sign-in screen even when the user
-                         is already signed in. Otherwise a signed-in user goes
-                         straight back to `redirect_uri`.
+            prompt: `"login"` shows the screen even when the user is already
+                    signed in; `"none"` never shows it, failing with
+                    `login_required` if the user isn't signed in; `"consent"`
+                    asks again for consent (third-party applications). Omit it
+                    for Auth0's default: signed-in users go straight back to
+                    `redirect_uri`.
 
         Returns:
             The authorization URL.
         """
         return self.oidc.make_authorization_code_url(
-            redirect_uri, state, auth_flow, force_login
+            redirect_uri, state, auth_flow, prompt
         )
 
     def set_cached_access_token(self, token: str):

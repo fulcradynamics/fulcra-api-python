@@ -43,14 +43,15 @@ def test_get_authorization_code_url_sign_up(client: FulcraAPI):
     assert query_params["screen_hint"] == ["signup"]
 
 
-def test_get_authorization_code_url_force_login(client: FulcraAPI):
+@pytest.mark.parametrize("prompt", ["login", "none", "consent"])
+def test_get_authorization_code_url_prompt(client: FulcraAPI, prompt):
     url_str = client.get_authorization_code_url(
         redirect_uri="https://testing.fulcradynamics.com/callback",
-        force_login=True,
+        prompt=prompt,
     )
 
     query_params = urllib.parse.parse_qs(urllib.parse.urlparse(url_str).query)
-    assert query_params["prompt"] == ["login"]
+    assert query_params["prompt"] == [prompt]
 
 
 def test_get_authorization_code_url_with_state(client: FulcraAPI):
