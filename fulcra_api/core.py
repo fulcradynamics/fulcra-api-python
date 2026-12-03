@@ -1391,8 +1391,8 @@ class FulcraAPI(FulcraDataAccessMixin):
         self,
         redirect_uri: str,
         state: Optional[str] = None,
-        auth_flow: Optional[AuthFlow] = None,
-        prompt: Optional[Prompt] = None,
+        auth_flow: AuthFlow = "signin",
+        prompt: Prompt = "automatic",
     ) -> str:
         """
         Generates the URL to redirect the user to for the Authorization Code Grant flow.
@@ -1407,14 +1407,14 @@ class FulcraAPI(FulcraDataAccessMixin):
                           This must be registered in your Auth0 application settings.
             state: An opaque value used to maintain state between the request and
                    the callback. It's also used to prevent CSRF attacks.
-            auth_flow: `"signup"` opens the sign-up screen, which links to
-                       sign-in. Omit it for Auth0's default (sign-in).
-            prompt: `"login"` shows the screen even when the user is already
-                    signed in; `"none"` never shows it, failing with
-                    `login_required` if the user isn't signed in; `"consent"`
-                    asks again for consent (third-party applications). Omit it
-                    for Auth0's default: signed-in users go straight back to
-                    `redirect_uri`.
+            auth_flow: The screen to open, `"signin"` (Auth0's default) or
+                       `"signup"`; each links to the other.
+            prompt: `"automatic"` (Auth0's default) shows the screen only to
+                    users who aren't signed in; signed-in users go straight
+                    back to `redirect_uri`. `"login"` always shows it; `"none"`
+                    never does, failing with `login_required` if the user isn't
+                    signed in; `"consent"` asks again for consent (third-party
+                    applications).
 
         Returns:
             The authorization URL.
