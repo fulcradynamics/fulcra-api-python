@@ -129,7 +129,7 @@ class FulcraOIDCProvider:
         self,
         redirect_uri: str,
         state: Optional[str] = None,
-        sign_up_screen: bool = True,
+        default_to_sign_up: bool = True,
         force_login: bool = False,
     ) -> str:
         params = {
@@ -141,7 +141,7 @@ class FulcraOIDCProvider:
         }
         if state:
             params["state"] = state
-        if sign_up_screen:
+        if default_to_sign_up:
             params["screen_hint"] = "signup"
         if force_login:
             params["prompt"] = "login"

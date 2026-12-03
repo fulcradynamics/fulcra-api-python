@@ -36,7 +36,7 @@ def test_get_authorization_code_url_basic(client: FulcraAPI):
 def test_get_authorization_code_url_sign_in_screen(client: FulcraAPI):
     url_str = client.get_authorization_code_url(
         redirect_uri="https://testing.fulcradynamics.com/callback",
-        sign_up_screen=False,
+        default_to_sign_up=False,
     )
 
     query_params = urllib.parse.parse_qs(urllib.parse.urlparse(url_str).query)

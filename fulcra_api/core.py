@@ -1391,7 +1391,7 @@ class FulcraAPI(FulcraDataAccessMixin):
         self,
         redirect_uri: str,
         state: Optional[str] = None,
-        sign_up_screen: bool = True,
+        default_to_sign_up: bool = True,
         force_login: bool = False,
     ) -> str:
         """
@@ -1407,8 +1407,9 @@ class FulcraAPI(FulcraDataAccessMixin):
                           This must be registered in your Auth0 application settings.
             state: An opaque value used to maintain state between the request and
                    the callback. It's also used to prevent CSRF attacks.
-            sign_up_screen: Open the sign-up screen instead of sign-in. It links
-                            to sign-in for users who already have an account.
+            default_to_sign_up: Open the sign-up screen instead of sign-in. It
+                                links to sign-in for users who already have an
+                                account.
             force_login: Show the sign-up or sign-in screen even when the user
                          is already signed in. Otherwise a signed-in user goes
                          straight back to `redirect_uri`.
@@ -1417,7 +1418,7 @@ class FulcraAPI(FulcraDataAccessMixin):
             The authorization URL.
         """
         return self.oidc.make_authorization_code_url(
-            redirect_uri, state, sign_up_screen, force_login
+            redirect_uri, state, default_to_sign_up, force_login
         )
 
     def set_cached_access_token(self, token: str):
