@@ -1,0 +1,19 @@
+{
+  "raises": {
+    "message": "Multiple user IDs found for data type HeartRate (22222222-2222-4222-8222-222222222222, 33333333-3333-4333-8333-333333333333)",
+    "type": "ValueError"
+  },
+  "requests": [
+    {
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "user-agent": "<client user agent>"
+      },
+      "method": "GET",
+      "query": [
+        "data_type=HeartRate"
+      ],
+      "url": "https://api.fulcradynamics.com/data/v1/catalog"
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "requests": [
+    {
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "user-agent": "<client user agent>"
+      },
+      "method": "GET",
+      "query": [
+        "path=/team",
+        "name=a.md",
+        "state=uploaded"
+      ],
+      "url": "https://api.fulcradynamics.com/input/v1/file_upload"
+    }
+  ],
+  "result": [
+    {
+      "id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+      "state": "uploaded",
+      "uploaded_at": "1"
+    }
+  ]
+}

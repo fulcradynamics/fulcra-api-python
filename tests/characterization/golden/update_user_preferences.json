@@ -1,0 +1,21 @@
+{
+  "requests": [
+    {
+      "body": {
+        "json": {
+          "tz": "UTC"
+        }
+      },
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "content-type": "application/json",
+        "user-agent": "<client user agent>"
+      },
+      "method": "POST",
+      "url": "https://api.fulcradynamics.com/user/v1alpha1/preferences"
+    }
+  ],
+  "result": {
+    "tz": "UTC"
+  }
+}

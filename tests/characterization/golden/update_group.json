@@ -1,0 +1,22 @@
+{
+  "requests": [
+    {
+      "body": {
+        "json": {
+          "description": "new",
+          "preview_image_url": null
+        }
+      },
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "content-type": "application/json",
+        "user-agent": "<client user agent>"
+      },
+      "method": "PUT",
+      "url": "https://api.fulcradynamics.com/user/v1/group/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+    }
+  ],
+  "result": {
+    "group_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+  }
+}

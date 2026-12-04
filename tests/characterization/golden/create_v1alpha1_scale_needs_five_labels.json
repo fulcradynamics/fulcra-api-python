@@ -1,0 +1,7 @@
+{
+  "raises": {
+    "message": "scale labels must be exactly 5 values with base data type ScaleAnnotation.",
+    "type": "ValueError"
+  },
+  "requests": []
+}

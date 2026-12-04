@@ -1,0 +1,25 @@
+{
+  "requests": [
+    {
+      "body": {
+        "json": {
+          "description": "One per build",
+          "name": "Build finished",
+          "record_spec": {
+            "schema": "{\"properties\": {\"repo\": {\"type\": \"string\"}}, \"required\": [\"repo\"]}"
+          }
+        }
+      },
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "content-type": "application/json",
+        "user-agent": "<client user agent>"
+      },
+      "method": "POST",
+      "url": "https://api.fulcradynamics.com/input/v1/data_type/Event"
+    }
+  ],
+  "result": {
+    "id": "Event/eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
+  }
+}

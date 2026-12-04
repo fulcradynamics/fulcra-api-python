@@ -1,0 +1,33 @@
+{
+  "requests": [
+    {
+      "body": {
+        "json": {
+          "annotation_type": "boolean",
+          "description": "",
+          "measurement_spec": {
+            "boolean": {
+              "value": true
+            },
+            "measurement_type": "boolean",
+            "unit": null,
+            "value_type": "boolean"
+          },
+          "name": "Ate",
+          "spec": null,
+          "tags": []
+        }
+      },
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "content-type": "application/json",
+        "user-agent": "<client user agent>"
+      },
+      "method": "POST",
+      "url": "https://api.fulcradynamics.com/user/v1alpha1/annotation"
+    }
+  ],
+  "result": {
+    "id": "ann-1"
+  }
+}

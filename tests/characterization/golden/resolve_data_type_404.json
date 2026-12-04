@@ -1,0 +1,19 @@
+{
+  "raises": {
+    "message": "Type not found for data type Nope with API version v1 with user ID 11111111-1111-4111-8111-111111111111",
+    "type": "ValueError"
+  },
+  "requests": [
+    {
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "user-agent": "<client user agent>"
+      },
+      "method": "GET",
+      "query": [
+        "fulcra_userid=11111111-1111-4111-8111-111111111111"
+      ],
+      "url": "https://api.fulcradynamics.com/data/v1/catalog/Nope/v1"
+    }
+  ]
+}

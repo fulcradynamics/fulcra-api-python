@@ -1,0 +1,17 @@
+{
+  "requests": [
+    {
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "user-agent": "<client user agent>"
+      },
+      "method": "GET",
+      "url": "https://api.fulcradynamics.com/user/v1/dataset"
+    }
+  ],
+  "result": [
+    {
+      "grant_type": "self"
+    }
+  ]
+}

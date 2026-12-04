@@ -1,0 +1,7 @@
+{
+  "raises": {
+    "message": "Event/eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee already has repo. Existing fields can't be changed; create a new data type for that.",
+    "type": "ValueError"
+  },
+  "requests": []
+}

@@ -1,0 +1,40 @@
+{
+  "requests": [
+    {
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "user-agent": "<client user agent>"
+      },
+      "method": "GET",
+      "url": "https://api.fulcradynamics.com/data/v1/catalog/Event/eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee/v1/schema"
+    },
+    {
+      "body": {
+        "ends_with_newline": true,
+        "jsonl": [
+          {
+            "repo": "a"
+          }
+        ]
+      },
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "content-type": "application/x-jsonl",
+        "user-agent": "<client user agent>"
+      },
+      "method": "POST",
+      "query": [
+        "api_version=v1",
+        "delivery=immediate"
+      ],
+      "url": "https://api.fulcradynamics.com/ingest/v1/record/Event/eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
+    }
+  ],
+  "result": {
+    "data_type": "Event/eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+    "delivery": "immediate",
+    "record_count": 1,
+    "upload_id": "up-1",
+    "warnings": []
+  }
+}

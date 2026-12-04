@@ -1,0 +1,18 @@
+{
+  "requests": [
+    {
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "user-agent": "<client user agent>"
+      },
+      "method": "GET",
+      "query": [
+        "start_time=2026-06-01T00:00:00Z"
+      ],
+      "url": "https://api.fulcradynamics.com/data/v1alpha1/event/MomentAnnotation/x"
+    }
+  ],
+  "result": {
+    "repr": "b'[]'"
+  }
+}
