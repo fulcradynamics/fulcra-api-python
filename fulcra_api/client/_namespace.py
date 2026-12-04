@@ -44,20 +44,24 @@ from ._transport import Steps
 
 if TYPE_CHECKING:
     from ._async import AsyncFulcraAPI
+    from ._base import FulcraAPIBase
     from ._group_participant import FulcraGroupParticipant
     from ._sync import FulcraAPI
 
 _T = TypeVar("_T")
 _P = ParamSpec("_P")
-# The client a namespace runs on. A group participant counts: it runs steps
-# on its own client, scoped to the participant's shared data.
-C = TypeVar("C")
+# The client a namespace runs on.
+C = TypeVar("C", bound="FulcraAPIBase")
+# The same, for a namespace a group participant offers too (reading what the
+# participant shares): it runs steps on its own client, scoped to the
+# participant's shared data.
+AnyC = TypeVar("AnyC", bound="FulcraAPIBase | FulcraGroupParticipant")
 
 
-class Namespace(Generic[C]):
+class Namespace(Generic[AnyC]):
     """A group of API methods, run on `_client`'s `_run`."""
 
-    def __init__(self, client: C):
+    def __init__(self, client: AnyC):
         self._client = client
 
 
@@ -95,7 +99,9 @@ class operation(Generic[_P, _T]):
 
         # What help() shows: the parameters after self.
         signature = inspect.signature(steps)
-        run.__signature__ = signature.replace(
-            parameters=list(signature.parameters.values())[1:]
+        setattr(
+            run,
+            "__signature__",
+            signature.replace(parameters=list(signature.parameters.values())[1:]),
         )
         return run
