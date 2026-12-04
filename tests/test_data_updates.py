@@ -2,6 +2,7 @@
 
 import json
 
+import httpx
 import pytest
 from click.testing import CliRunner
 
@@ -54,23 +55,29 @@ def _grant(uid, grant_type="user", name=None):
 
 def _sharing_client(grants, updates_by_user, own=ME):
     """A client whose /data/v1/updates answers from `updates_by_user`, keyed by
-    the `fulcra_userid` query (None for the caller's own updates).  A value
-    that is an exception is raised instead.  Records every updates request."""
-    client = offline_client()
-    client.get_fulcra_userid = lambda: own
-    client.get_shared_datasets = lambda: grants
+    the `fulcra_userid` query (None for the caller's own updates), and whose
+    incoming shares are `grants`.  A FulcraAPIError answer is served as its
+    status code, and a FulcraTimeoutError as a timeout.  Records every
+    updates request."""
     requests = []
 
-    def fake_fulcra_api(url_path, method="GET", query=None, **kwargs):
-        assert url_path == "/data/v1/updates"
-        uid = (query or {}).get("fulcra_userid")
+    def serve(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/user/v1/dataset":
+            return httpx.Response(200, json=grants)
+        assert request.url.path == "/data/v1/updates", request.url
+        uid = request.url.params.get("fulcra_userid")
         requests.append(uid)
         answer = updates_by_user.get(uid, {"data_types": {}, "file_changes": []})
-        if isinstance(answer, Exception):
-            raise answer
-        return json.dumps(answer).encode()
+        if isinstance(answer, FulcraAPIError):
+            return httpx.Response(answer.status_code)
+        if isinstance(answer, FulcraTimeoutError):
+            raise httpx.ReadTimeout("timed out", request=request)
+        return httpx.Response(200, json=answer)
 
-    client.fulcra_api = fake_fulcra_api
+    client = offline_client(
+        http_client=httpx.Client(transport=httpx.MockTransport(serve))
+    )
+    client.get_fulcra_userid = lambda: own
     return client, requests
 
 
