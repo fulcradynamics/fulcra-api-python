@@ -24,8 +24,8 @@ returning ``Records[Self]`` (with `functools.cached_property`, pyright
 loses the type).
 
 An operation can also be a method of the client itself, for what belongs to
-no namespace (``client.data_updates``): declared on `FulcraAPIBase`, its
-steps get the client as ``self``.
+no namespace (``client.data_updates``, and the data-access methods of
+`_access`): its steps get the client (or group participant) as ``self``.
 """
 
 from __future__ import annotations
@@ -94,6 +94,8 @@ class operation(Generic[_P, _T]):
     ) -> Callable[_P, Coroutine[Any, Any, _T]]: ...
     @overload
     def __get__(self, obj: FulcraAPI, owner: type) -> Callable[_P, _T]: ...
+    @overload
+    def __get__(self, obj: FulcraGroupParticipant, owner: type) -> Callable[_P, _T]: ...
     @overload
     def __get__(
         self, obj: AsyncFulcraAPI, owner: type
