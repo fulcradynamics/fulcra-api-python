@@ -947,3 +947,110 @@ BOTH_CLIENT_CASES = [
 @pytest.mark.parametrize("case", BOTH_CLIENT_CASES, ids=case_ids(BOTH_CLIENT_CASES))
 def test_on_both_clients(case, kind, run_case):
     run_case(case, kind)
+
+
+# --- namespaces: the methods above, called through the namespaces that now
+# implement them, on both clients. Each runs its flat method's case (routes,
+# setup and golden file), so the two must behave the same.
+
+_CASES_BY_NAME = {case.name: case for case in CASES}
+
+
+def through(name, call):
+    """`name`'s case, made through `call` instead."""
+    case = _CASES_BY_NAME[name]
+    return Case(name, call, case.routes, case.setup)
+
+
+NAMESPACE_CASES = [
+    # user
+    through("get_user_info", lambda api: api.user.info()),
+    through(
+        "update_user_preferences",
+        lambda api: api.user.update_preferences({"tz": "UTC"}),
+    ),
+    # catalog
+    through("metrics_catalog", lambda api: api.catalog.metrics()),
+    through(
+        "v1_catalog",
+        lambda api: api.catalog.list(
+            data_type="HeartRate", category="health", fulcra_userid=OTHER_USER_ID
+        ),
+    ),
+    through("v1_catalog_no_params", lambda api: api.catalog.list()),
+    through(
+        "v1_catalog_data_type",
+        lambda api: api.catalog.get("HeartRate", "v1", fulcra_userid=OTHER_USER_ID),
+    ),
+    through("v1_catalog_schema", lambda api: api.catalog.schema(UDT, "v1")),
+    through(
+        "annotations_catalog",
+        lambda api: api.catalog.annotations(fulcra_userid=OTHER_USER_ID),
+    ),
+    through(
+        "resolve_data_type_exact",
+        lambda api: api.catalog.resolve(
+            "HeartRate", api_version="v1", fulcra_userid=USER_ID
+        ),
+    ),
+    through(
+        "resolve_data_type_filters_api_version",
+        lambda api: api.catalog.resolve("HeartRate", api_version="v1"),
+    ),
+    through(
+        "resolve_data_type_prefers_own", lambda api: api.catalog.resolve("HeartRate")
+    ),
+    through(
+        "resolve_data_type_ambiguous_users",
+        lambda api: api.catalog.resolve("HeartRate"),
+    ),
+    through("resolve_data_type_none", lambda api: api.catalog.resolve("Nope")),
+    through(
+        "resolve_data_type_404",
+        lambda api: api.catalog.resolve(
+            "Nope", api_version="v1", fulcra_userid=USER_ID
+        ),
+    ),
+    through("resolve_data_type_500", lambda api: api.catalog.resolve("HeartRate")),
+    # tags
+    through("tags", lambda api: api.tags.list()),
+    through("tags", lambda api: api.tags()),
+    through("get_tag_by_name", lambda api: api.tags.get_by_name("a")),
+    through("get_tag_by_id", lambda api: api.tags.get_by_id("t1")),
+    through("create_tag", lambda api: api.tags.create("b")),
+    through("create_tags", lambda api: api.tags.create_many(["a", "b"])),
+    through("delete_tag", lambda api: api.tags.delete("t1")),
+    # webhooks
+    through("get_webhooks", lambda api: api.webhooks.list()),
+    through("get_webhook_events", lambda api: api.webhooks.events()),
+    through(
+        "create_webhook_generates_secret",
+        lambda api: api.webhooks.create({"url": "https://x.example/hook"}),
+    ),
+    through(
+        "create_webhook_with_secret",
+        lambda api: api.webhooks.create(
+            {"url": "https://x.example/hook", "secret": "k" * 24}
+        ),
+    ),
+    through(
+        "create_webhook_short_secret",
+        lambda api: api.webhooks.create({"url": "u", "secret": "short"}),
+    ),
+    through(
+        "update_webhook",
+        lambda api: api.webhooks.update("w1", {"url": "https://y.example"}),
+    ),
+    through(
+        "update_webhook_bad_secret",
+        lambda api: api.webhooks.update("w1", {"secret": "x"}),
+    ),
+    through("rotate_webhook_secret", lambda api: api.webhooks.rotate_secret("w1")),
+    through("delete_webhook", lambda api: api.webhooks.delete("w1")),
+]
+
+
+@pytest.mark.parametrize("kind", ["sync", "async"])
+@pytest.mark.parametrize("case", NAMESPACE_CASES, ids=case_ids(NAMESPACE_CASES))
+def test_namespaces(case, kind, run_case):
+    run_case(case, kind)

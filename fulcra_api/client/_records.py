@@ -14,9 +14,10 @@ import jsonschema
 
 from .. import record_validation
 from ..exceptions import FulcraAPIError
-from . import _catalog, _tags
+from ._catalog import Catalog
 from ._common import _validation_message
-from ._namespace import C, Namespace, operation
+from ._namespace import AnyC, C, Namespace, operation
+from ._tags import Tags
 from ._transport import Request, Steps
 
 # --- PromQL ------------------------------------------------------------------
@@ -89,7 +90,7 @@ def _query_v1(client, query: str, fulcra_userid: Optional[str]) -> Steps[bytes]:
     return response.content
 
 
-class RecordsReader(Namespace[C]):
+class RecordsReader(Namespace[AnyC]):
     """Reading records: what a group participant's ``records`` offers."""
 
     @operation
@@ -283,7 +284,9 @@ class Records(RecordsReader[C]):
         Raises:
             FulcraAPIError: If the schema can't be fetched.
         """
-        schema = yield from _catalog.schema(self._client, data_type_id, api_version)
+        schema = yield from Catalog.schema.steps(
+            self._client.catalog, data_type_id, api_version
+        )
         if not allow_unknown_fields:
             schema = record_validation.strict_schema(schema)
         validator = jsonschema.validators.validator_for(schema)(
@@ -382,7 +385,7 @@ class Records(RecordsReader[C]):
 
         tag_ids = []
         if tags:
-            found = yield from _tags.create_tags(self._client, list(tags))
+            found = yield from Tags.create_many.steps(self._client.tags, list(tags))
             tag_ids = [t["id"] for t in found]
 
         # Remove from each record what we're about to add, then append ours.
