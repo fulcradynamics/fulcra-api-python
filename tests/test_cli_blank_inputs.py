@@ -88,7 +88,7 @@ def _resolving_client():
     """Resolves HeartRate, but fails the test if any records are fetched.
     (DATA_TYPE is looked up while arguments are parsed, before the range check.)"""
     client = _no_network_client()
-    client.resolve_data_type = lambda *a, **k: [
+    client.catalog.resolve = lambda *a, **k: [
         {
             "id": "HeartRate",
             "api_version": "v1",
@@ -143,7 +143,7 @@ def test_create_refuses_a_blank_name_or_base_type(blank):
 @pytest.mark.parametrize("blank", BLANKS)
 def test_create_v1_refuses_a_blank_description(blank):
     client = _no_network_client()
-    client.v1_catalog = lambda **k: [
+    client.catalog.list = lambda **k: [
         {
             "id": "Event",
             "api_version": "v1",
@@ -246,7 +246,7 @@ def test_command_errors_include_the_servers_reason():
 @pytest.mark.parametrize("type_id", ["HeartRate", "Event"])
 def test_archive_refuses_built_in_types_clearly(type_id):
     client = _no_network_client()
-    client.resolve_data_type = lambda *a, **k: [
+    client.catalog.resolve = lambda *a, **k: [
         {"id": type_id, "api_version": "v1", "fulcra_userid": "me"}
     ]
 
@@ -277,7 +277,7 @@ def test_restore_refuses_built_in_types_without_looking_them_up():
 )
 def test_create_refuses_fields_without_properties(fields):
     client = _no_network_client()
-    client.v1_catalog = lambda **k: [
+    client.catalog.list = lambda **k: [
         {
             "id": "Event",
             "api_version": "v1",

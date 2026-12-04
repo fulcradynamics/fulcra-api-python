@@ -259,6 +259,7 @@ dependencies = [
     { name = "jsonschema" },
     { name = "puremagic", version = "1.30", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "puremagic", version = "2.2.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "typing-extensions" },
 ]
 
 [package.optional-dependencies]
@@ -296,6 +297,7 @@ requires-dist = [
     { name = "pandas", marker = "extra == 'pandas'", specifier = ">1.5,<3" },
     { name = "puremagic", specifier = ">=1.30" },
     { name = "pyarrow", marker = "extra == 'pandas'", specifier = ">=19.0.0" },
+    { name = "typing-extensions", specifier = ">=4.5.0" },
 ]
 provides-extras = ["pandas"]
 

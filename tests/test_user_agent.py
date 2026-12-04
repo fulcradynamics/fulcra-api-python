@@ -132,9 +132,7 @@ def test_cli_adds_its_own_token(monkeypatch, tmp_path):
         def __init__(self, **kwargs):
             created.append(kwargs)
             super().__init__(**kwargs)
-
-        def get_user_info(self):
-            return {"userid": "me"}
+            self.user.info = lambda: {"userid": "me"}
 
     monkeypatch.setattr(cli_module, "FulcraAPI", RecordingAPI)
     CredentialsFile(tmp_path / "credentials.json").save(

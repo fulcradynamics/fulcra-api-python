@@ -36,7 +36,7 @@ def list_groups(fulcra_api: FulcraAPI, joined: bool):
     groups you have joined; these include your participant ID and join time.
     """
     try:
-        results = fulcra_api.get_groups(subscribed_only=joined)
+        results = fulcra_api.groups.list(subscribed_only=joined)
     except FulcraHTTPError as exc:
         raise click.ClickException(f"Failed to retrieve groups: {error_message(exc)}") from exc
 
@@ -55,7 +55,7 @@ def show(fulcra_api: FulcraAPI, group_id: str):
     GROUP_ID: UUID of the group
     """
     try:
-        result = fulcra_api.get_group(group_id)
+        result = fulcra_api.groups.get(group_id)
     except FulcraHTTPError as exc:
         raise click.ClickException(f"Failed to retrieve group: {error_message(exc)}") from exc
 
@@ -137,7 +137,7 @@ def create(
     # failure block creating a group that collects nothing.
     if data_types:
         try:
-            catalog = fulcra_api.v1_catalog()
+            catalog = fulcra_api.catalog.list()
             valid_data_type_ids = {item["id"] for item in catalog}
 
             # "apple_workouts" is the resource name the group data routes check
@@ -163,7 +163,7 @@ def create(
     parsed_end_time = parse_iso_time(end_time, "end time") if end_time else None
 
     try:
-        result = fulcra_api.create_group(
+        result = fulcra_api.groups.create(
             title=title,
             responsible_entity=responsible_entity,
             description=description,
@@ -265,7 +265,7 @@ def update(
         raise click.UsageError("Must specify at least one option to update")
 
     try:
-        result = fulcra_api.update_group(group_id=group_id, **kwargs)
+        result = fulcra_api.groups.update(group_id=group_id, **kwargs)
         click.echo(json.dumps(result))
     except FulcraHTTPError as exc:
         raise click.ClickException(f"Failed to update group: {error_message(exc)}") from exc
@@ -282,7 +282,7 @@ def delete(fulcra_api: FulcraAPI, group_id: str):
     GROUP_ID: UUID of the group to delete
     """
     try:
-        fulcra_api.delete_group(group_id)
+        fulcra_api.groups.delete(group_id)
         click.echo(f"Group {group_id} deleted successfully")
     except FulcraHTTPError as exc:
         raise click.ClickException(f"Failed to delete group: {error_message(exc)}") from exc
@@ -302,7 +302,7 @@ def join(fulcra_api: FulcraAPI, group_id: str):
     GROUP_ID: UUID of the group to join
     """
     try:
-        result = fulcra_api.join_group(group_id)
+        result = fulcra_api.groups.join(group_id)
         click.echo(json.dumps(result))
     except FulcraHTTPError as exc:
         raise click.ClickException(f"Failed to join group: {error_message(exc)}") from exc
@@ -319,7 +319,7 @@ def leave(fulcra_api: FulcraAPI, group_id: str):
     GROUP_ID: UUID of the group to leave
     """
     try:
-        fulcra_api.leave_group(group_id)
+        fulcra_api.groups.leave(group_id)
         click.echo(f"Successfully left group {group_id}")
     except FulcraHTTPError as exc:
         raise click.ClickException(f"Failed to leave group: {error_message(exc)}") from exc
@@ -339,7 +339,7 @@ def participants(fulcra_api: FulcraAPI, group_id: str):
     GROUP_ID: UUID of the group
     """
     try:
-        results = fulcra_api.get_group_participants(group_id)
+        results = fulcra_api.groups.participants(group_id)
     except FulcraHTTPError as exc:
         raise click.ClickException(f"Failed to retrieve participants: {error_message(exc)}") from exc
 
@@ -361,7 +361,7 @@ def get_metadata(fulcra_api: FulcraAPI, group_id: str, participant_id: str):
     PARTICIPANT_ID: Participant ID within the group
     """
     try:
-        result = fulcra_api.get_group_participant_metadata(group_id, participant_id)
+        result = fulcra_api.groups.get_metadata(group_id, participant_id)
     except FulcraHTTPError as exc:
         raise click.ClickException(f"Failed to retrieve metadata: {error_message(exc)}") from exc
 
@@ -396,7 +396,7 @@ def set_metadata(
     parsed_metadata = parse_json_object(metadata, "METADATA")
 
     try:
-        fulcra_api.set_group_participant_metadata(
+        fulcra_api.groups.set_metadata(
             group_id, participant_id, parsed_metadata
         )
         click.echo(f"Metadata set for participant {participant_id}")
@@ -434,7 +434,7 @@ def update_metadata(
     parsed_values = parse_json_object(values, "VALUES")
 
     try:
-        fulcra_api.update_group_participant_metadata(
+        fulcra_api.groups.update_metadata(
             group_id, participant_id, parsed_values
         )
         click.echo(f"Metadata updated for participant {participant_id}")
