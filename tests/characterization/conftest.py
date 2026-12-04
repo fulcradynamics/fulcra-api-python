@@ -79,7 +79,7 @@ def run_case(make_api, golden, monkeypatch):
 
     # Fixed randomness and clock, so requests are the same every run.
     monkeypatch.setattr(
-        "fulcra_api.core.secrets.token_urlsafe",
+        "secrets.token_urlsafe",
         lambda n=32: "s" * 43,
     )
 
