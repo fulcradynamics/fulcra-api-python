@@ -8,6 +8,7 @@ import httpx
 from ..credentials import FulcraCredentials
 from ..exceptions import FulcraAuthError
 from ..oidc import TOKEN_REQUEST_TIMEOUT, Sleep
+from ._access import FulcraDataAccessMixin
 from ._base import FulcraAPIBase
 from ._common import DEFAULT_TIMEOUT
 from ._transport import (
@@ -23,7 +24,7 @@ from ._transport import (
 _T = TypeVar("_T")
 
 
-class AsyncFulcraAPI(FulcraAPIBase):
+class AsyncFulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
     """
     An asyncio client for the Fulcra API. Experimental.
 
@@ -37,8 +38,10 @@ class AsyncFulcraAPI(FulcraAPIBase):
     (`get_fulcra_userid`, token claims, ...), `data_updates`, and the
     namespaces both clients share: `catalog`, `connections`, `data_types`,
     `files`, `groups`, `records`, `shares`, `tags`, `user` and `webhooks`.
-    The device-data methods (`metric_time_series`, ...) aren't available
-    yet. Nor is logging in: authorize with `FulcraAPI`, then pass its
+    Of the data-access methods it has those returning plain data
+    (`metric_time_series_rows`, `sleep_agg_rows`, `metric_samples`,
+    `calendars`, ...), not those returning a pandas DataFrame. Logging in
+    isn't available yet: authorize with `FulcraAPI`, then pass its
     `fulcra_credentials` (or a `credentials_store`) here.
 
     Concurrent requests that find the access token expiring share a single
