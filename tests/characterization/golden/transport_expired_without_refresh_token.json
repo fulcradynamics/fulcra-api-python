@@ -1,0 +1,7 @@
+{
+  "raises": {
+    "message": "No refresh token available to refresh the access token.",
+    "type": "Exception"
+  },
+  "requests": []
+}
