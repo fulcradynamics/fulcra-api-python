@@ -114,6 +114,8 @@ def run_case(make_api, golden, monkeypatch):
         sleeps.append(seconds)
 
     monkeypatch.setattr("fulcra_api.oidc.time.sleep", sleeps.append)
+    # Logging in opens a browser tab: not from the tests.
+    monkeypatch.setattr("webbrowser.open_new_tab", lambda url: True)
     monkeypatch.setattr("fulcra_api.client._async.asyncio.sleep", async_sleep)
 
     def run(case: Case, kind: str = "sync"):
