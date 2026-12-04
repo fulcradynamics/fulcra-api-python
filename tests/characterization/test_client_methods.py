@@ -950,7 +950,8 @@ def test_on_both_clients(case, kind, run_case):
 
 
 # --- namespaces: the methods above, called through the namespaces that now
-# implement them, on both clients. Each runs its flat method's case (routes,
+# implement them (or, for those both clients now have, as they are), on both
+# clients. Each runs its flat method's case (routes,
 # setup and golden file), so the two must behave the same.
 
 _CASES_BY_NAME = {case.name: case for case in CASES}
@@ -1047,6 +1048,60 @@ NAMESPACE_CASES = [
     ),
     through("rotate_webhook_secret", lambda api: api.webhooks.rotate_secret("w1")),
     through("delete_webhook", lambda api: api.webhooks.delete("w1")),
+    # shares
+    through(
+        "create_datashare",
+        lambda api: api.shares.create(
+            "Project decisions",
+            [UDT],
+            allowed_user_ids=[OTHER_USER_ID],
+            time_start="2026-01-01T00:00:00Z",
+            time_end=datetime.datetime(2027, 1, 1, tzinfo=datetime.timezone.utc),
+            allowed_group_ids=[GROUP],
+        ),
+    ),
+    through(
+        "create_datashare_minimal",
+        lambda api: api.shares.create("All", [], share_all_data=True),
+    ),
+    through(
+        "create_datashare_naive_time",
+        lambda api: api.shares.create("x", [UDT], time_start="2026-01-01T00:00:00"),
+    ),
+    through(
+        "update_datashare_partial",
+        lambda api: api.shares.update(
+            SHARE, datashare_name="Renamed", allowed_group_ids=[], time_end=None
+        ),
+    ),
+    through(
+        "update_datashare_all",
+        lambda api: api.shares.update(
+            SHARE,
+            datashare_name="n",
+            fulcra_data_types=[UDT],
+            allowed_user_ids=[OTHER_USER_ID],
+            share_all_data=False,
+            time_start="2026-01-01T00:00:00+02:00",
+            time_end="2026-02-01T00:00:00Z",
+            allowed_group_ids=[GROUP],
+        ),
+    ),
+    through("get_datashares", lambda api: api.shares.list_outgoing()),
+    through("get_datashare", lambda api: api.shares.get(SHARE)),
+    through("delete_datashare", lambda api: api.shares.delete(SHARE)),
+    through("get_shared_datasets", lambda api: api.shares.list_incoming()),
+    through("delete_dataset_permission", lambda api: api.shares.leave("grant-1")),
+    through(
+        "list_shared_data_types",
+        lambda api: api.shares.shared_data_types(OTHER_USER_ID, START, END),
+    ),
+    # data_updates: a method of both clients, so its cases run as they are
+    *(
+        _CASES_BY_NAME[name]
+        for name in _CASES_BY_NAME
+        if name.startswith("data_updates")
+    ),
 ]
 
 
