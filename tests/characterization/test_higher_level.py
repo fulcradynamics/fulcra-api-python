@@ -539,6 +539,8 @@ def test_data_type_management(case, kind, run_case):
     run_case(case, kind)
 
 
+# send_agent_message is a shim over the connections namespace too.
+@pytest.mark.parametrize("kind", ["sync", "async"])
 @pytest.mark.parametrize("case", CONNECTION_CASES, ids=case_ids(CONNECTION_CASES))
-def test_connections(case, run_case):
-    run_case(case)
+def test_connections(case, kind, run_case):
+    run_case(case, kind)
