@@ -7,8 +7,7 @@ import pytest
 
 from fulcra_api import data_type_management as dtm
 
-from .conftest import capture_request, offline_client
-
+from .conftest import capture_request, fake_backend, offline_client
 
 # --- create: catalog-entry helpers -------------------------------------------
 
@@ -563,14 +562,14 @@ def test_add_fields_leaves_metric_base_fields_to_the_server():
 
 def test_add_fields_fetches_the_schema_when_the_entry_lacks_it():
     client = offline_client()
-    captured = capture_request(client)
+    backend = fake_backend(client)
     entry = _stored("Event", {"title": {"type": "string"}}, [])
-    schema = entry.pop("record_spec")["schema"]
-    client.v1_catalog_schema = lambda **kwargs: json.loads(schema)
+    backend.default_schema = json.loads(entry.pop("record_spec")["schema"])
 
     dtm.add_fields(client, entry, {"properties": {"year": {"type": "integer"}}})
 
-    assert set(json.loads(captured["data"]["record_spec"]["schema"])["properties"]) == {
+    body = backend.data_type_request["body"]
+    assert set(json.loads(body["record_spec"]["schema"])["properties"]) == {
         "title",
         "year",
     }

@@ -1133,6 +1133,45 @@ NAMESPACE_CASES = [
         "list_shared_data_types",
         lambda api: api.shares.shared_data_types(OTHER_USER_ID, START, END),
     ),
+    # data types
+    through(
+        "update_data_type",
+        lambda api: api.data_types.update("Event", TYPE_UUID, {"deprecated": True}),
+    ),
+    through(
+        "create_annotation_moment_with_tags",
+        lambda api: api.data_types.create_annotation(
+            "moment", "Coffee", None, ["a", "b"]
+        ),
+    ),
+    through(
+        "create_annotation_duration",
+        lambda api: api.data_types.create_annotation(
+            "duration", "Nap", "naps", [], metric_kind="sum"
+        ),
+    ),
+    through(
+        "create_annotation_boolean",
+        lambda api: api.data_types.create_annotation(
+            "boolean", "Ate", "d", [], value=True
+        ),
+    ),
+    through(
+        "create_annotation_numeric",
+        lambda api: api.data_types.create_annotation(
+            "numeric", "Weight", "d", [], value=1.5, unit="kg", metric_kind="mean"
+        ),
+    ),
+    through(
+        "create_annotation_scale",
+        lambda api: api.data_types.create_annotation(
+            "scale", "Mood", "d", [], scale_labels=["1", "2", "3", "4", "5"]
+        ),
+    ),
+    through("delete_annotation", lambda api: api.data_types.delete_annotation("ann-1")),
+    through(
+        "restore_annotation", lambda api: api.data_types.restore_annotation("ann-1")
+    ),
     # files
     through(
         "list_files",
