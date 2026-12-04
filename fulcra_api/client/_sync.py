@@ -11,12 +11,12 @@ from typing import Any, Dict, List, Optional, Tuple, TypeVar, Union
 import httpx
 import jsonschema
 
-from .. import record_validation
 from ..exceptions import (
     FulcraAPIError,
     FulcraAuthError,
     FulcraRequestError,
 )
+from . import _catalog, _tags
 from ._access import FulcraDataAccessMixin
 from ._base import FulcraAPIBase
 from ._common import (
@@ -24,7 +24,6 @@ from ._common import (
     HTML,
     UNSET,
     _boundary_timestamp,
-    _validation_message,
     display,
     is_notebook,
 )
@@ -379,10 +378,7 @@ class FulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
             The raw response data (as bytes), in JSONL form (one JSON record per
             line).  Raises an exception on failure.
         """
-        params = {"q": query}
-        if fulcra_userid:
-            params["fulcra_userid"] = fulcra_userid
-        return self.fulcra_api("/data/v1/records", query=params)
+        return self.records.query(query, fulcra_userid)
 
     def calendars(
         self,
@@ -593,14 +589,7 @@ class FulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
             schema = client.v1_catalog_schema("NumericAnnotation", "v1alpha1")
             required_fields = schema.get("required", [])
         """
-
-        params = {}
-        if fulcra_userid is not None:
-            params["fulcra_userid"] = fulcra_userid
-
-        uri = f"/data/v1/catalog/{data_type}/{api_version}/schema"
-        resp = self.fulcra_api(uri, query=params)
-        return json.loads(resp)
+        return self._run(_catalog.schema(self, data_type, api_version, fulcra_userid))
 
     def resolve_data_type(
         self,
@@ -1222,9 +1211,7 @@ class FulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
             A list of user tags; each is represented by a dict.
 
         """
-
-        resp = self.fulcra_api("/user/v1alpha1/tag")
-        return json.loads(resp)
+        return self._run(_tags.list_tags(self))
 
     def get_tag_by_name(self, name: str) -> dict[str, str]:
         """
@@ -1264,11 +1251,7 @@ class FulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
             The created tag; represented by a dict.
 
         """
-
-        resp = self.fulcra_api(
-            "/user/v1alpha1/tag", method="POST", data={"name": tag_name}
-        )
-        return json.loads(resp)
+        return self._run(_tags.create_tag(self, tag_name))
 
     def create_tags(self, tag_names: list[str]) -> list[dict[str, str]]:
         """
@@ -1282,17 +1265,7 @@ class FulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
             The created tag; represented by a dict.
 
         """
-
-        existing_tags = self.tags()
-        result: list[dict[str, str]] = []
-        for tag_name in tag_names:
-            try:
-                tag = next(t for t in existing_tags if t["name"] == tag_name)
-            except StopIteration:
-                tag = self.create_tag(tag_name)
-            result.append(tag)
-
-        return result
+        return self._run(_tags.create_tags(self, tag_names))
 
     def delete_tag(self, tag_id: str):
         """
@@ -1537,26 +1510,7 @@ class FulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
             response = client.record_data_type("NumericAnnotation", records)
             print(response["upload_id"])
         """
-        query = {"api_version": api_version}
-        if delivery is not None:
-            if delivery not in ("batch", "immediate"):
-                raise ValueError(
-                    f"delivery must be 'batch' or 'immediate', not {delivery!r}"
-                )
-            if delivery == "immediate" and len(records) != 1:
-                raise ValueError(
-                    "Immediate delivery takes exactly one record; "
-                    f"got {len(records)}."
-                )
-            query["delivery"] = delivery
-        resp = self.fulcra_api(
-            f"/ingest/v1/record/{data_type}",
-            method="POST",
-            query=query,
-            data=records,
-            content_type="application/x-jsonl",
-        )
-        return json.loads(resp)
+        return self.records.upload(data_type, records, api_version, delivery=delivery)
 
     def validate_records(
         self,
@@ -1604,28 +1558,9 @@ class FulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
                 for idx, error_msg, error_obj in errors:
                     print(f"Record {idx + 1}: {error_msg}")
         """
-        schema = self.v1_catalog_schema(data_type, api_version)
-        if not allow_unknown_fields:
-            schema = record_validation.strict_schema(schema)
-        validator = jsonschema.validators.validator_for(schema)(
-            schema, format_checker=record_validation.record_format_checker(api_version)
+        return self.records.validate(
+            data_type, records, api_version, allow_unknown_fields=allow_unknown_fields
         )
-
-        def rank(e: jsonschema.ValidationError):
-            # sorted highest first: real problems before unknown fields, then
-            # jsonschema's own relevance (higher is more relevant)
-            known = not record_validation.is_unknown_fields_error(e)
-            return (known, jsonschema.exceptions.relevance(e))
-
-        errors = []
-        for idx, record in enumerate(records):
-            for e in sorted(validator.iter_errors(record), key=rank, reverse=True):
-                errors.append((idx, _validation_message(e), e))
-        return errors
-
-    #
-    # File functionality
-    #
 
     def list_files(
         self,
