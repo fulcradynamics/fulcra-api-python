@@ -156,9 +156,7 @@ class FulcraDataAccessMixin:
     `fulcra_v1alpha1_api`.
     """
 
-    def _v0_data_path(
-        self, operation: str, fulcra_userid: Optional[str] = None
-    ) -> str:
+    def _v0_data_path(self, operation: str, fulcra_userid: Optional[str] = None) -> str:
         """
         Build the request path for a v0 data operation.
         """
@@ -1015,7 +1013,6 @@ class FulcraDataAccessMixin:
         )
         return resp
 
-
     def moment_annotations(
         self,
         start_time: Union[str, datetime.datetime],
@@ -1397,12 +1394,10 @@ class FulcraAPI(FulcraDataAccessMixin):
                     )
                 )
             else:
-                print(
-                    f"""
+                print(f"""
                 Use your browser to log in to Fulcra.  If the tab does not open
                 automatically, visit this URL to authenticate: {uri}
-                """
-                )
+                """)
 
         try:
             self.fulcra_credentials = self.oidc.authorize_via_device_flow(
@@ -1751,9 +1746,7 @@ class FulcraAPI(FulcraDataAccessMixin):
             params["fulcra_userid"] = fulcra_userid
         return self.fulcra_api("/data/v1/records", query=params)
 
-    def _v0_data_path(
-        self, operation: str, fulcra_userid: Optional[str] = None
-    ) -> str:
+    def _v0_data_path(self, operation: str, fulcra_userid: Optional[str] = None) -> str:
         """
         Build the request path for a v0 data operation on a user's data.
 
@@ -2212,9 +2205,7 @@ class FulcraAPI(FulcraDataAccessMixin):
                 {"allowed_group_id": group_id} for group_id in allowed_group_ids
             ]
 
-        resp = self.fulcra_api(
-            "/user/v1/datashare", data=datashare_body, method="POST"
-        )
+        resp = self.fulcra_api("/user/v1/datashare", data=datashare_body, method="POST")
         return json.loads(resp)
 
     def update_datashare(
@@ -2304,8 +2295,7 @@ class FulcraAPI(FulcraDataAccessMixin):
             ]
         if allowed_group_ids is not UNSET:
             datashare_body["group_permissions"] = [
-                {"allowed_group_id": group_id}
-                for group_id in (allowed_group_ids or [])
+                {"allowed_group_id": group_id} for group_id in (allowed_group_ids or [])
             ]
 
         resp = self.fulcra_api(
@@ -2807,9 +2797,11 @@ class FulcraAPI(FulcraDataAccessMixin):
                     "label_mapping": {
                         "mapping_type": "string",
                         "string": {
-                            "mapping": {(i + 1): v for i, v in enumerate(scale_labels)}
-                            if scale_labels
-                            else None
+                            "mapping": (
+                                {(i + 1): v for i, v in enumerate(scale_labels)}
+                                if scale_labels
+                                else None
+                            )
                         },
                     }
                 }
@@ -2936,9 +2928,7 @@ class FulcraAPI(FulcraDataAccessMixin):
         )
         return json.loads(resp)
 
-    def update_data_type(
-        self, base_type: str, data_type_id: str, body: dict
-    ) -> dict:
+    def update_data_type(self, base_type: str, data_type_id: str, body: dict) -> dict:
         """
         Update a v1 custom data type.
 
@@ -3640,9 +3630,7 @@ class FulcraGroupParticipant(FulcraDataAccessMixin):
             content_type=content_type,
         )
 
-    def _v0_data_path(
-        self, operation: str, fulcra_userid: Optional[str] = None
-    ) -> str:
+    def _v0_data_path(self, operation: str, fulcra_userid: Optional[str] = None) -> str:
         """
         Build the request path for a v0 data operation on the participant's
         shared data.
