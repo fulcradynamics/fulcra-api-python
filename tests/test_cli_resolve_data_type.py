@@ -21,7 +21,7 @@ def _invoke(callback, value, *, resolved, api_version=None):
     """Run a resolve_data_type callback against a mocked FulcraAPI."""
     api = FulcraAPI()
     api.fulcra_credentials = object()  # truthy, passes the creds guard
-    api.resolve_data_type = MagicMock(return_value=resolved)
+    api.catalog.resolve = MagicMock(return_value=resolved)
 
     @click.command()
     def dummy():
@@ -162,7 +162,7 @@ def test_empty_data_type_is_rejected_without_a_lookup(value):
     """An empty value (e.g. an unset shell variable) would match the whole catalog."""
     api = FulcraAPI()
     api.fulcra_credentials = object()
-    api.resolve_data_type = MagicMock()
+    api.catalog.resolve = MagicMock()
 
     @click.command()
     def dummy():
@@ -173,7 +173,7 @@ def test_empty_data_type_is_rejected_without_a_lookup(value):
 
     with pytest.raises(click.BadParameter, match="a data type is required"):
         resolve_data_type()(ctx, click.Argument(["data_type"]), value)
-    api.resolve_data_type.assert_not_called()
+    api.catalog.resolve.assert_not_called()
 
 
 def test_non_empty_data_type_still_resolves():

@@ -17,7 +17,7 @@ ENTRIES = [
 def _catalog_client(entries=ENTRIES):
     client = offline_client()
     # Return fresh dicts each call; the command mutates entries in place.
-    client.v1_catalog = lambda **kwargs: [dict(e) for e in entries]
+    client.catalog.list = lambda **kwargs: [dict(e) for e in entries]
     return client
 
 
@@ -132,7 +132,7 @@ def _catalog_client_capturing(entries=ALL):
         captured.update(kwargs)
         return [dict(e) for e in entries]
 
-    client.v1_catalog = v1_catalog
+    client.catalog.list = v1_catalog
     return client, captured
 
 

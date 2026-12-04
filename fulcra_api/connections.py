@@ -19,6 +19,7 @@ from uuid import UUID, uuid4
 
 import jsonschema
 import jsonschema.exceptions
+from typing_extensions import deprecated
 
 # Every share of a channel, in either direction, has a name starting with this.
 SHARE_NAME_PREFIX = "connect-our-agents"
@@ -294,6 +295,9 @@ def _now() -> datetime.datetime:
     return datetime.datetime.now(datetime.timezone.utc)
 
 
+@deprecated(
+    "fulcra_api.connections.send_agent_message() is deprecated; use client.connections.send() instead."
+)
 def send_agent_message(
     source,
     connection: str,
@@ -309,6 +313,9 @@ def send_agent_message(
     sources: list[str] | None = None,
 ) -> dict:
     """
+    Deprecated:
+        Use `client.connections.send()` instead.
+
     Send a message on your channel for a connection.
 
     Params:

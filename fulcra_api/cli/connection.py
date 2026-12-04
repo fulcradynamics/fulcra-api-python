@@ -99,8 +99,7 @@ def connection_send(
         body = body[:-1]
 
     try:
-        result = connections.send_agent_message(
-            fulcra_api,
+        result = fulcra_api.connections.send(
             connection_id,
             sender=sender,
             body=body,

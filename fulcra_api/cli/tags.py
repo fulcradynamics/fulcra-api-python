@@ -86,10 +86,10 @@ def get_tag(fulcra_api: FulcraAPI, name_or_id: str):
 
     try:
         if tag_id:
-            resp = fulcra_api.get_tag_by_id(tag_id=tag_id)
+            resp = fulcra_api.tags.get_by_id(tag_id=tag_id)
             click.echo(json.dumps(resp))
         else:
-            resp = fulcra_api.get_tag_by_name(name=tag_name)
+            resp = fulcra_api.tags.get_by_name(name=tag_name)
             click.echo(json.dumps(resp))
 
     except FulcraHTTPError as exc:
@@ -108,7 +108,7 @@ def tag_create(fulcra_api: FulcraAPI, names: tuple[str, ...]):
     Create case-insensitive user-defined tags by name that can be used when creating and recording custom data types.
     """
 
-    created_tags = fulcra_api.create_tags(list(names))
+    created_tags = fulcra_api.tags.create_many(list(names))
     click.echo(json.dumps(created_tags))
 
 
@@ -122,7 +122,7 @@ def tag_delete(fulcra_api: FulcraAPI, tag_id: str):
     """
 
     try:
-        fulcra_api.delete_tag(tag_id)
+        fulcra_api.tags.delete(tag_id)
     except FulcraHTTPError as exc:
         raise click.ClickException(
             f"Failed to delete tag {tag_id}: {error_message(exc)}"
