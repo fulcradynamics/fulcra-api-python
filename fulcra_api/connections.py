@@ -13,13 +13,13 @@ first argument, return plain data, and raise plain ``ValueError``.
 """
 
 import datetime
-from urllib.error import HTTPError
 from uuid import UUID, uuid4
 
 import jsonschema
 import jsonschema.exceptions
 
 from fulcra_api import records
+from fulcra_api.exceptions import FulcraAPIError, FulcraHTTPError
 from fulcra_api.record_validation import is_unknown_fields_error, unknown_fields
 
 # Every share of a channel, in either direction, has a name starting with this.
@@ -306,7 +306,7 @@ def _find_message(
         }
         try:
             found = records.get_records(source, entry, now - REPLY_LOOKBACK, now)
-        except HTTPError:
+        except FulcraHTTPError:
             unread.append(channel)
             continue
         for record in found:
@@ -420,8 +420,8 @@ def send_agent_message(
     # or isn't a channel.
     try:
         errors = source.validate_records(channel, [record], "v1")
-    except HTTPError as e:
-        if e.code == 404:
+    except FulcraAPIError as e:
+        if e.status_code == 404:
             raise ValueError(f"{channel} isn't one of your data types.")
         raise
     if unknown := [e for _, _, e in errors if is_unknown_fields_error(e)]:

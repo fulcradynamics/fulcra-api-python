@@ -1,12 +1,12 @@
 """Offline tests for `data_updates` and the `data-updates` command."""
 
 import json
-from urllib.error import HTTPError, URLError
 
 import pytest
 from click.testing import CliRunner
 
 from fulcra_api.cli.commands import data_updates as data_updates_command
+from fulcra_api.exceptions import FulcraAPIError, FulcraTimeoutError
 
 from .conftest import capture_request, offline_client
 
@@ -109,8 +109,8 @@ def test_include_shared_checks_each_person_once():
 def test_include_shared_reports_failures_per_person():
     grants = [_grant(BOB, name="Bob"), _grant(CAROL, name="Carol")]
     updates = {
-        BOB: HTTPError("url", 403, "Forbidden", None, None),
-        CAROL: URLError("timed out"),
+        BOB: FulcraAPIError(403, "Forbidden", url="url"),
+        CAROL: FulcraTimeoutError("timed out"),
     }
     client, _ = _sharing_client(grants, updates)
 

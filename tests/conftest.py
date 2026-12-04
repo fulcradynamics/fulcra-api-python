@@ -53,14 +53,15 @@ def fulcra_client() -> FulcraAPI:
     return fulcra
 
 
-def offline_client() -> FulcraAPI:
+def offline_client(**kwargs) -> FulcraAPI:
     """A client holding a fake token, for tests that never reach the network."""
     return FulcraAPI(
         credentials=FulcraCredentials(
             access_token="fake-token",
             access_token_expiration=datetime.datetime.now()
             + datetime.timedelta(hours=1),
-        )
+        ),
+        **kwargs,
     )
 
 

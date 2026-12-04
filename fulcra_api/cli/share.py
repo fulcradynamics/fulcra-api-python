@@ -1,13 +1,14 @@
 import json
 from datetime import datetime
 from typing import Any, Dict
-from urllib.error import HTTPError
 
 import click
 
 from fulcra_api.core import FulcraAPI
+from fulcra_api.exceptions import FulcraAPIError, FulcraHTTPError
 
 from .utils import (
+    error_message,
     file_share_type,
     parse_iso_time,
     pass_fulcra_api,
@@ -33,11 +34,8 @@ def list_outgoing(fulcra_api: FulcraAPI):
     """
     try:
         results = fulcra_api.get_datashares()
-    except HTTPError as exc:
-        error_body = exc.read().decode("utf-8")
-        raise click.ClickException(
-            f"Failed to retrieve outgoing shares: {exc}\n{error_body}"
-        )
+    except FulcraHTTPError as exc:
+        raise click.ClickException(f"Failed to retrieve outgoing shares: {error_message(exc)}") from exc
 
     for datashare in results:
         click.echo(json.dumps(datashare))
@@ -57,11 +55,8 @@ def list_incoming(fulcra_api: FulcraAPI):
     """
     try:
         results = fulcra_api.get_shared_datasets()
-    except HTTPError as exc:
-        error_body = exc.read().decode("utf-8")
-        raise click.ClickException(
-            f"Failed to retrieve incoming shares: {exc}\n{error_body}"
-        )
+    except FulcraHTTPError as exc:
+        raise click.ClickException(f"Failed to retrieve incoming shares: {error_message(exc)}") from exc
 
     # Skip the entry for the user's own data; it only reflects that they can
     # read everything of their own.
@@ -193,9 +188,8 @@ def create(
             time_end=parsed_end_time,
         )
         click.echo(json.dumps(result))
-    except HTTPError as exc:
-        error_body = exc.read().decode("utf-8")
-        raise click.ClickException(f"Failed to create share: {exc}\n{error_body}")
+    except FulcraHTTPError as exc:
+        raise click.ClickException(f"Failed to create share: {error_message(exc)}") from exc
 
 
 @share.command("delete", short_help="Delete a share you created")
@@ -211,9 +205,8 @@ def delete(fulcra_api: FulcraAPI, share_id: str):
     try:
         fulcra_api.delete_datashare(share_id)
         click.echo(f"Share {share_id} deleted successfully")
-    except HTTPError as exc:
-        error_body = exc.read().decode("utf-8")
-        raise click.ClickException(f"Failed to delete share: {exc}\n{error_body}")
+    except FulcraHTTPError as exc:
+        raise click.ClickException(f"Failed to delete share: {error_message(exc)}") from exc
 
 
 @share.command("leave", short_help="Leave a share")
@@ -234,17 +227,16 @@ def leave(fulcra_api: FulcraAPI, grant_id: str):
     try:
         fulcra_api.delete_dataset_permission(grant_id)
         click.echo(f"Successfully left share {grant_id}")
-    except HTTPError as exc:
-        error_body = exc.read().decode("utf-8")
+    except FulcraHTTPError as exc:
         hint = ""
-        if exc.code == 404:
+        if isinstance(exc, FulcraAPIError) and exc.status_code == 404:
             hint = (
                 "\nIf this share reaches you through a data group, leave the "
                 "group instead: fulcra group leave <GROUP-UUID>"
             )
         raise click.ClickException(
-            f"Failed to leave share: {exc}\n{error_body}{hint}"
-        )
+            f"Failed to leave share: {error_message(exc)}{hint}"
+        ) from exc
 
 
 @share.command("update", short_help="Update an existing share")
@@ -537,8 +529,8 @@ def update(
         if current_share is None:
             try:
                 current_share = fulcra_api.get_datashare(share_id)
-            except HTTPError as exc:
-                if exc.code == 404:
+            except FulcraAPIError as exc:
+                if exc.status_code == 404:
                     raise click.ClickException(f"Share {share_id} not found")
                 raise
         return current_share
@@ -662,9 +654,8 @@ def update(
         result = fulcra_api.update_datashare(**update_kwargs)
         click.echo(json.dumps(result))
 
-    except HTTPError as exc:
-        error_body = exc.read().decode("utf-8")
-        raise click.ClickException(f"Failed to update share: {exc}\n{error_body}")
+    except FulcraHTTPError as exc:
+        raise click.ClickException(f"Failed to update share: {error_message(exc)}") from exc
 
 
 @share.command(
@@ -705,10 +696,7 @@ def shared_data_types(
     """
     try:
         resp = fulcra_api.list_shared_data_types(user_id, start_time, end_time)
-    except HTTPError as exc:
-        error_body = exc.read().decode("utf-8")
-        raise click.ClickException(
-            f"Failed to retrieve shared data types: {exc}\n{error_body}"
-        )
+    except FulcraHTTPError as exc:
+        raise click.ClickException(f"Failed to retrieve shared data types: {error_message(exc)}") from exc
 
     click.echo(json.dumps(resp))

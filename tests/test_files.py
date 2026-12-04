@@ -12,8 +12,8 @@ macOS/Linux too if `PurePath` ever creeps back in.
 
 import io
 import pathlib
-import urllib.request
 
+import httpx
 import pytest
 
 import fulcra_api.cli.utils
@@ -68,17 +68,19 @@ def test_resolve_filepath_sends_posix_path_and_name():
 
 
 @pytest.mark.usefixtures("windows_paths")
-def test_upload_file_posts_posix_path_and_name(monkeypatch):
-    client = offline_client()
+def test_upload_file_posts_posix_path_and_name():
+    upload_requests: list[tuple[httpx.Request, bytes]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        upload_requests.append((request, request.read()))
+        return httpx.Response(200)
+
+    http_client = httpx.Client(transport=httpx.MockTransport(handler))
+    client = offline_client(http_client=http_client)
     captured = capture_request(client, response=b'{"url": "https://upload.example/x"}')
 
-    class Resp:
-        def read(self):
-            return b""
-
-    monkeypatch.setattr(urllib.request, "urlopen", lambda req: Resp())
-
-    client.upload_file(io.BytesIO(b"hi"), "text/markdown", 2, "/team/demo/role.md")
+    payload = b"hi\x00\nbinary"
+    client.upload_file(io.BytesIO(payload), "text/markdown", len(payload), "/team/demo/role.md")
 
     assert captured["path"] == "/input/v1/file_upload"
     assert captured["method"] == "POST"
@@ -86,6 +88,37 @@ def test_upload_file_posts_posix_path_and_name(monkeypatch):
     assert captured["data"]["name"] == "role.md"
     for value in (captured["data"]["path"], captured["data"]["name"]):
         assert "\\" not in value
+
+    assert len(upload_requests) == 1
+    req, body = upload_requests[0]
+    assert str(req.url) == "https://upload.example/x"
+    assert body == payload
+    assert req.headers["content-length"] == str(len(payload))
+    assert req.headers["content-type"] == "text/markdown"
+    assert "authorization" not in req.headers
+
+
+def test_download_file_returns_response_and_strips_auth_on_cross_origin_redirect():
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        if request.url.host == "api.fulcradynamics.com":
+            return httpx.Response(
+                302, headers={"Location": "https://storage.example/blob?sig=1"}
+            )
+        return httpx.Response(200, content=b"file-bytes")
+
+    http_client = httpx.Client(transport=httpx.MockTransport(handler))
+    client = offline_client(http_client=http_client)
+
+    resp = client.download_file("file-123")
+    assert isinstance(resp, httpx.Response)
+    assert resp.read() == b"file-bytes"
+    assert resp.content == b"file-bytes"
+    assert len(seen) == 2
+    assert seen[0].headers["authorization"] == "Bearer fake-token"
+    assert "authorization" not in seen[1].headers
 
 
 def test_tolerate_unencodable_output_replaces_on_legacy_code_page():

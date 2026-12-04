@@ -1,11 +1,11 @@
 import json
 from typing import Optional, Tuple
-from urllib.error import HTTPError
 
 import click
 
 from fulcra_api import connections
 from fulcra_api.core import FulcraAPI
+from fulcra_api.exceptions import FulcraHTTPError
 
 from .utils import error_message, pass_fulcra_api, requires_auth
 
@@ -114,7 +114,7 @@ def connection_send(
         )
     except ValueError as exc:
         raise click.ClickException(str(exc))
-    except HTTPError as exc:
+    except FulcraHTTPError as exc:
         raise click.ClickException(f"Failed to send: {error_message(exc)}")
 
     record = result["record"]
