@@ -1,14 +1,12 @@
 """OIDC mechanics for authenticating with the Fulcra API"""
 
 import datetime
-import http.client
-import json
 import time
 import urllib.parse
-import urllib.request
 from dataclasses import dataclass, field
 from typing import Callable, Optional, Tuple
-from urllib.error import HTTPError, URLError
+
+import httpx
 
 from .credentials import FulcraCredentials, jwt_expiration
 from .exceptions import (
@@ -30,49 +28,16 @@ REFRESH_ATTEMPTS = 3
 REFRESH_RETRY_DELAY = 2.0
 
 
-def _oidc_request(request: urllib.request.Request) -> bytes:
-    """Execute an OIDC request, translating transport errors to Fulcra exceptions."""
-    url = request.full_url
-    method = request.get_method()
-    try:
-        response = urllib.request.urlopen(request, timeout=TOKEN_REQUEST_TIMEOUT)
-        status = getattr(response, "status", None)
-        if isinstance(status, int) and status != 200:
-            body = response.read()
-            headers = getattr(response, "headers", None)
-            raise FulcraAPIError(
-                status_code=status,
-                reason=str(getattr(response, "reason", "") or ""),
-                body=body,
-                headers=dict(headers.items()) if headers is not None else None,
-                url=url,
-                method=method,
-            )
-        return response.read()
-    except HTTPError as exc:
-        try:
-            body = exc.read() if exc.fp is not None else b""
-        except Exception:
-            body = b""
-        headers = dict(exc.headers.items()) if exc.headers is not None else None
-        raise FulcraAPIError(
-            status_code=exc.code,
-            reason=str(exc.reason or ""),
-            body=body,
-            headers=headers,
-            url=getattr(exc, "url", None) or url,
-            method=method,
-        ) from exc
-    except TimeoutError as exc:
-        raise FulcraTimeoutError(str(exc), url=url, method=method) from exc
-    except URLError as exc:
-        if isinstance(exc.reason, TimeoutError):
-            raise FulcraTimeoutError(str(exc.reason), url=url, method=method) from exc
-        raise FulcraRequestError(
-            str(exc.reason or exc), url=url, method=method
-        ) from exc
-    except http.client.HTTPException as exc:
-        raise FulcraRequestError(str(exc), url=url, method=method) from exc
+def _from_httpx_status_error(exc: httpx.HTTPStatusError) -> FulcraAPIError:
+    response = exc.response
+    return FulcraAPIError(
+        status_code=response.status_code,
+        reason=response.reason_phrase,
+        body=response.content,
+        headers=dict(response.headers),
+        url=str(exc.request.url),
+        method=exc.request.method,
+    )
 
 
 @dataclass
@@ -82,6 +47,37 @@ class FulcraOIDCProvider:
     scope: str
     audience: str
     user_agent: str = field(default_factory=default_user_agent)
+    http_client: httpx.Client = field(
+        default_factory=lambda: httpx.Client(timeout=TOKEN_REQUEST_TIMEOUT),
+        repr=False,
+        compare=False,
+    )
+
+    def _post_form(self, url: str, payload: dict) -> dict:
+        try:
+            response = self.http_client.post(
+                url,
+                data=payload,
+                headers={"User-Agent": self.user_agent},
+                timeout=TOKEN_REQUEST_TIMEOUT,
+            )
+            response.raise_for_status()
+            if response.status_code != 200:
+                raise FulcraAPIError(
+                    status_code=response.status_code,
+                    reason=response.reason_phrase,
+                    body=response.content,
+                    headers=dict(response.headers),
+                    url=str(response.request.url),
+                    method=response.request.method,
+                )
+            return response.json()
+        except httpx.HTTPStatusError as exc:
+            raise _from_httpx_status_error(exc) from exc
+        except httpx.TimeoutException as exc:
+            raise FulcraTimeoutError(str(exc), url=url, method="POST") from exc
+        except httpx.RequestError as exc:
+            raise FulcraRequestError(str(exc), url=url, method="POST") from exc
 
     def authorize_via_device_flow(
         self,
@@ -182,28 +178,16 @@ class FulcraOIDCProvider:
     def get_device_code(self) -> Tuple[str, str, str, int, int]:
         """requests a device code and complete verification URI from auth0"""
 
-        body = urllib.parse.urlencode(
+        data = self._post_form(
+            f"https://{self.domain}/oauth/device/code",
             {
                 "client_id": self.client_id,
                 "audience": self.audience,
                 "scope": self.scope,
-            }
+            },
         )
-        headers = {
-            "Content-Type": "application/x-www-form-urlencoded",
-            "User-Agent": self.user_agent,
-        }
 
-        request = urllib.request.Request(
-            f"https://{self.domain}/oauth/device/code",
-            data=body.encode("UTF-8"),
-            headers=headers,
-            method="POST",
-        )
-        bdata = _oidc_request(request)
-        data = json.loads(bdata)
-
-        r = (
+        return (
             data["device_code"],
             data["verification_uri_complete"],
             data["user_code"],
@@ -211,28 +195,17 @@ class FulcraOIDCProvider:
             data["interval"],
         )
 
-        return r
-
     def get_token(self, grant_type: str, payload: dict) -> FulcraCredentials:
         """fetch a token from /oauth/token and return credentials"""
 
-        payload = {
-            "client_id": self.client_id,
-            "grant_type": grant_type,
-        } | payload
-        body = urllib.parse.urlencode(payload)
-        headers = {
-            "Content-Type": "application/x-www-form-urlencoded",
-            "User-Agent": self.user_agent,
-        }
-
-        request = urllib.request.Request(
+        body = self._post_form(
             f"https://{self.domain}/oauth/token",
-            data=body.encode("UTF-8"),
-            headers=headers,
-            method="POST",
+            {
+                "client_id": self.client_id,
+                "grant_type": grant_type,
+            }
+            | payload,
         )
-        body = json.loads(_oidc_request(request))
 
         if "access_token" not in body:
             raise Exception("Got invalid response when requesting token")
