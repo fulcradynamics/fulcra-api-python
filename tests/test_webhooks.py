@@ -9,6 +9,7 @@ from click.testing import CliRunner
 
 from fulcra_api.cli import cli
 from fulcra_api.cli.webhooks import webhook
+from fulcra_api.exceptions import FulcraAPIError
 
 from .conftest import capture_request, offline_client
 
@@ -295,12 +296,11 @@ def test_cli_api_errors(args):
     client = offline_client()
 
     def fail(*args, **kwargs):
-        raise HTTPError(
-            "https://api.example.com",
+        raise FulcraAPIError(
             403,
             "Forbidden",
-            {},
-            io.BytesIO(b'{"detail":"Access denied"}'),
+            body=b'{"detail":"Access denied"}',
+            url="https://api.example.com",
         )
 
     client.fulcra_api = fail
@@ -332,12 +332,11 @@ def test_cli_rotation_failure_does_not_print_generated_secret():
 
     def fail(path, method="GET", data=None):
         attempted.update(data)
-        raise HTTPError(
-            "https://api.example.com",
+        raise FulcraAPIError(
             500,
             "Server Error",
-            {},
-            io.BytesIO(b'{"detail":"Update failed"}'),
+            body=b'{"detail":"Update failed"}',
+            url="https://api.example.com",
         )
 
     client.fulcra_api = fail

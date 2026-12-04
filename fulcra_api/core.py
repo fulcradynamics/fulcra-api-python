@@ -17,7 +17,13 @@ import jsonschema
 
 from . import record_validation
 from .credentials import FulcraCredentials
-from .oidc import FulcraAuthError, FulcraOIDCProvider
+from .exceptions import (
+    FulcraAPIError,
+    FulcraAuthError,
+    FulcraRequestError,
+    FulcraTimeoutError,
+)
+from .oidc import FulcraOIDCProvider
 from .user_agent import build_user_agent
 
 if TYPE_CHECKING:
@@ -69,6 +75,24 @@ def _import_pandas():
             "(or pip install 'fulcra-api[pandas]')"
         ) from None
     return pd
+
+
+def _from_urllib_http_error(
+    exc: HTTPError, *, method: str | None = None
+) -> FulcraAPIError:
+    try:
+        body = exc.read() if exc.fp is not None else b""
+    except Exception:
+        body = b""
+    headers = dict(exc.headers.items()) if exc.headers is not None else None
+    return FulcraAPIError(
+        status_code=exc.code,
+        reason=str(exc.reason or ""),
+        body=body,
+        headers=headers,
+        url=getattr(exc, "url", None) or getattr(exc, "filename", None),
+        method=method,
+    )
 
 
 def _parse_ndjson(resp: bytes) -> List[Dict[str, Any]]:
@@ -1673,7 +1697,19 @@ class FulcraAPI(FulcraDataAccessMixin):
                         return_http_response=return_http_response,
                         authenticated=authenticated,
                     )
-            raise
+            raise _from_urllib_http_error(exc, method=method) from exc
+        except TimeoutError as exc:
+            raise FulcraTimeoutError(str(exc), url=url, method=method) from exc
+        except URLError as exc:
+            if isinstance(exc.reason, TimeoutError):
+                raise FulcraTimeoutError(
+                    str(exc.reason), url=url, method=method
+                ) from exc
+            raise FulcraRequestError(
+                str(exc.reason or exc), url=url, method=method
+            ) from exc
+        except http.client.HTTPException as exc:
+            raise FulcraRequestError(str(exc), url=url, method=method) from exc
 
     def fulcra_v1alpha1_api(
         self, data_class: str, data_type: str, params: Optional[dict] = None
@@ -2027,7 +2063,7 @@ class FulcraAPI(FulcraDataAccessMixin):
             Dictionary containing the JSON schema
 
         Raises:
-            HTTPError: If schema cannot be fetched (e.g., 404 if not found)
+            FulcraAPIError: If schema cannot be fetched (e.g., 404 if not found)
 
         Example:
             schema = client.v1_catalog_schema("NumericAnnotation", "v1alpha1")
@@ -2086,8 +2122,8 @@ class FulcraAPI(FulcraDataAccessMixin):
                 data_types = self.v1_catalog(
                     data_type=data_type, fulcra_userid=fulcra_userid
                 )
-        except HTTPError as exc:
-            if exc.code == 404:
+        except FulcraAPIError as exc:
+            if exc.status_code == 404:
                 raise ValueError(f"Type not found {' '.join(error_info)}")
             else:
                 raise
@@ -2474,10 +2510,10 @@ class FulcraAPI(FulcraDataAccessMixin):
                 peer_updates = self.data_updates(
                     start_time, end_time, fulcra_userid=uid
                 )
-            except HTTPError as exc:
-                shared[uid] = {"name": name, "error": f"HTTP {exc.code}"}
+            except FulcraAPIError as exc:
+                shared[uid] = {"name": name, "error": f"HTTP {exc.status_code}"}
                 continue
-            except (TimeoutError, URLError):
+            except (TimeoutError, FulcraRequestError):
                 shared[uid] = {"name": name, "error": "timeout"}
                 continue
             if peer_updates.get("data_types") or peer_updates.get("file_changes"):
@@ -3035,7 +3071,7 @@ class FulcraAPI(FulcraDataAccessMixin):
             - validation_error: the full jsonschema.ValidationError object
 
         Raises:
-            HTTPError: If schema cannot be fetched
+            FulcraAPIError: If schema cannot be fetched
 
         Example:
             records = [
@@ -3177,7 +3213,22 @@ class FulcraAPI(FulcraDataAccessMixin):
             },
             method="POST",
         )
-        upload_resp = urllib.request.urlopen(req)
+        try:
+            upload_resp = urllib.request.urlopen(req)
+        except HTTPError as exc:
+            raise _from_urllib_http_error(exc, method="POST") from exc
+        except TimeoutError as exc:
+            raise FulcraTimeoutError(str(exc), url=upload_url, method="POST") from exc
+        except URLError as exc:
+            if isinstance(exc.reason, TimeoutError):
+                raise FulcraTimeoutError(
+                    str(exc.reason), url=upload_url, method="POST"
+                ) from exc
+            raise FulcraRequestError(
+                str(exc.reason or exc), url=upload_url, method="POST"
+            ) from exc
+        except http.client.HTTPException as exc:
+            raise FulcraRequestError(str(exc), url=upload_url, method="POST") from exc
 
         return r
 

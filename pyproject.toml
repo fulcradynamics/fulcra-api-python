@@ -18,6 +18,7 @@ dependencies = [
     "puremagic>=1.30",
     "jsonschema>=4.0.0",
     "click-option-group>=0.5.9",
+    "httpx>=0.28.1",
 ]
 packages = [{ include = "fulcra_api" }]
 
