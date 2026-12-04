@@ -1,0 +1,19 @@
+{
+  "requests": [
+    {
+      "body": {
+        "json": {
+          "level": "gold"
+        }
+      },
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "content-type": "application/json",
+        "user-agent": "<client user agent>"
+      },
+      "method": "PATCH",
+      "url": "https://api.fulcradynamics.com/user/v1/group/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/participants/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/metadata"
+    }
+  ],
+  "result": null
+}
