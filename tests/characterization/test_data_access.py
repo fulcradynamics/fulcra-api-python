@@ -215,9 +215,13 @@ CASES = [
 ]
 
 
+@pytest.mark.parametrize("kind", ["sync", "async"])
 @pytest.mark.parametrize("case", CASES, ids=case_ids(CASES))
-def test_data_access(case, run_case):
-    run_case(case)
+def test_data_access(case, kind, run_case):
+    # Group participants are reached through FulcraAPI only.
+    if kind == "async" and case.name.startswith("participant"):
+        pytest.skip("AsyncFulcraAPI has no group participants")
+    run_case(case, kind)
 
 
 # --- DataFrame-returning methods (need the optional pandas extra) ----------

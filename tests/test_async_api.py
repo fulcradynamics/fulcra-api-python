@@ -209,3 +209,15 @@ def test_a_file_is_uploaded_in_chunks_off_the_event_loop():
 
     assert received == {"size": size, "length": str(size)}
     assert CountingFile.reads == 5  # four chunks, then the empty read at the end
+
+
+def test_dataframe_methods_are_sync_only():
+    """The async client returns plain data: each DataFrame method's `_rows`
+    counterpart is there instead."""
+    from fulcra_api.client import FulcraDataFrameMixin
+
+    api = AsyncFulcraAPI()
+    for name in ("metric_time_series", "sleep_cycles", "sleep_stages", "sleep_agg"):
+        assert name in vars(FulcraDataFrameMixin)
+        assert not hasattr(api, name)
+        assert hasattr(api, f"{name}_rows")
