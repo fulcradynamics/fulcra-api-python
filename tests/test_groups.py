@@ -210,7 +210,7 @@ def test_cli_group_create_without_data_types_skips_the_catalog():
 
     client = offline_client()
     captured = capture_request(client, b'{"group": {"id": "gid"}}')
-    client.v1_catalog = lambda *a, **k: pytest.fail("catalog should not be fetched")
+    client.catalog.list = lambda *a, **k: pytest.fail("catalog should not be fetched")
 
     result = CliRunner().invoke(
         create,
