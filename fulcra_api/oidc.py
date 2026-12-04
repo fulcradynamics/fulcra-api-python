@@ -4,7 +4,7 @@ import datetime
 import time
 import urllib.parse
 from dataclasses import dataclass, field
-from typing import Callable, Generator, Optional, Tuple, Union
+from typing import Any, Callable, Generator, Optional, Tuple, TypeVar, Union
 
 import httpx
 
@@ -26,6 +26,10 @@ TOKEN_REQUEST_TIMEOUT = 30
 # before the first retry (doubled each time).
 REFRESH_ATTEMPTS = 3
 REFRESH_RETRY_DELAY = 2.0
+
+DEVICE_CODE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
+
+_T = TypeVar("_T")
 
 
 def _from_httpx_status_error(exc: httpx.HTTPStatusError) -> FulcraAPIError:
@@ -65,9 +69,15 @@ class FulcraOIDCProvider:
             "timeout": TOKEN_REQUEST_TIMEOUT,
         }
 
-    @staticmethod
-    def form_response_body(response: httpx.Response) -> dict:
+    @classmethod
+    def form_response_body(cls, response: httpx.Response) -> dict:
         """The JSON body of an Auth0 response, raising a `FulcraAPIError` if it failed."""
+        cls.check_form_response(response)
+        return response.json()
+
+    @staticmethod
+    def check_form_response(response: httpx.Response) -> None:
+        """Raise a `FulcraAPIError` if an Auth0 response is a failure."""
         try:
             response.raise_for_status()
         except httpx.HTTPStatusError as exc:
@@ -81,7 +91,6 @@ class FulcraOIDCProvider:
                 url=str(response.request.url),
                 method=response.request.method,
             )
-        return response.json()
 
     def device_code_request(self) -> Tuple[str, dict]:
         """The URL and form that request a device code."""
@@ -152,52 +161,36 @@ class FulcraOIDCProvider:
             and exc.status_code not in (408, 429)
         )
 
-    # --- IO
+    # --- the flows, as steps (no IO): each yields a `FormPost` to send (and
+    # is sent its response, or has its error thrown in) or a `Sleep`.
 
-    def _post_form(self, url: str, payload: dict) -> dict:
-        try:
-            response = self.http_client.request(**self.form_request(url, payload))
-        except httpx.TimeoutException as exc:
-            raise FulcraTimeoutError(str(exc), url=url, method="POST") from exc
-        except httpx.RequestError as exc:
-            raise FulcraRequestError(str(exc), url=url, method="POST") from exc
-        return self.form_response_body(response)
+    def device_code_steps(self) -> "AuthSteps[Tuple[str, str, str, int, int]]":
+        """Request a device code: see `parse_device_code`."""
+        response = yield FormPost(*self.device_code_request())
+        return self.parse_device_code(response.json())
 
-    def authorize_via_device_flow(
-        self,
-        prompt_callback: Optional[Callable] = None,
-    ) -> FulcraCredentials:
-        """Get a device code, prompt the user via a callback, then poll for a valid token"""
+    def token_steps(
+        self, grant_type: str, payload: dict
+    ) -> "AuthSteps[FulcraCredentials]":
+        """Fetch a token from /oauth/token, returning credentials."""
+        response = yield FormPost(*self.token_request(grant_type, payload))
+        return self.credentials_from_token_response(response.json())
 
-        device_code, uri, code, timeout, interval = self.get_device_code()
-
-        poll_timeout = datetime.timedelta(seconds=timeout)
-        poll_interval = datetime.timedelta(seconds=interval)
-
-        if prompt_callback is not None:
-            prompt_callback(device_code, uri, code)
-
-        return self.poll_for_token(
-            device_code=device_code,
-            poll_timeout=poll_timeout,
-            poll_interval=poll_interval,
-        )
-
-    def poll_for_token(
+    def poll_for_token_steps(
         self,
         device_code: str,
         poll_timeout: datetime.timedelta = datetime.timedelta(seconds=900),
         poll_interval: datetime.timedelta = datetime.timedelta(seconds=5),
-    ) -> FulcraCredentials:
+    ) -> "AuthSteps[FulcraCredentials]":
+        """Wait for the user to approve a device code, returning credentials."""
         end_at = datetime.datetime.now() + poll_timeout
-        creds = None
         while True:
             try:
-                creds = self.get_token(
-                    "urn:ietf:params:oauth:grant-type:device_code",
-                    {"device_code": device_code},
+                return (
+                    yield from self.token_steps(
+                        DEVICE_CODE_GRANT, {"device_code": device_code}
+                    )
                 )
-                break
             except FulcraAPIError as e:
                 try:
                     body = e.json()
@@ -211,7 +204,7 @@ class FulcraOIDCProvider:
                     if datetime.datetime.now() > end_at:
                         raise Exception("Polling timeout")
 
-                    time.sleep(poll_interval.total_seconds())
+                    yield Sleep(poll_interval.total_seconds())
                     continue
 
                 if e.status_code == 403 and body.get("error") == "expired_token":
@@ -225,27 +218,120 @@ class FulcraOIDCProvider:
                         raise Exception("Polling timeout")
 
                     poll_interval += poll_interval
-                    time.sleep(poll_interval.total_seconds())
+                    yield Sleep(poll_interval.total_seconds())
                     continue
 
                 raise e
 
-            except Exception as e:
-                raise e
+    def device_flow_steps(
+        self, prompt_callback: Optional[Callable] = None
+    ) -> "AuthSteps[FulcraCredentials]":
+        """Get a device code, prompt the user via a callback (with the device
+        code, the URL to visit and the code it shows), then poll for a token."""
+        device_code, uri, code, timeout, interval = yield from self.device_code_steps()
 
-        return creds
+        if prompt_callback is not None:
+            prompt_callback(device_code, uri, code)
+
+        return (
+            yield from self.poll_for_token_steps(
+                device_code=device_code,
+                poll_timeout=datetime.timedelta(seconds=timeout),
+                poll_interval=datetime.timedelta(seconds=interval),
+            )
+        )
+
+    def refresh_steps(
+        self, credentials: FulcraCredentials
+    ) -> "AuthSteps[FulcraCredentials]":
+        """
+        A refresh of `credentials`, with its retry policy, returning the new
+        credentials.
+
+        Raises:
+            FulcraReauthRequired: Auth0 rejected the refresh token.
+            FulcraAuthUnavailable: Auth0 couldn't be reached or kept failing.
+        """
+        payload = self.refresh_payload(credentials)
+
+        delay = REFRESH_RETRY_DELAY
+        error: Optional[Exception] = None
+        for attempt in range(REFRESH_ATTEMPTS):
+            try:
+                return (yield from self.token_steps("refresh_token", payload))
+            except Exception as exc:
+                # FulcraRequestError, timeouts, and malformed responses are
+                # worth retrying; Auth0 rejecting the refresh token isn't.
+                if self.refresh_failure_is_permanent(exc):
+                    raise FulcraReauthRequired(_token_error(exc)) from exc
+                error = exc
+            if attempt + 1 < REFRESH_ATTEMPTS:
+                yield Sleep(delay)
+                delay *= 2
+        raise FulcraAuthUnavailable(
+            f"could not reach the Fulcra login service to refresh the access token: {error}"
+        ) from error
+
+    # --- the same flows, blocking, on `http_client`
+
+    def run(self, steps: "AuthSteps[_T]") -> _T:
+        """Perform a flow's steps, blocking, and return its result."""
+        response: Any = None  # the last step's response (None for a Sleep)
+        error: Optional[Exception] = None
+        while True:
+            try:
+                step = steps.throw(error) if error is not None else steps.send(response)
+            except StopIteration as done:
+                return done.value
+            response, error = None, None
+            if isinstance(step, Sleep):
+                time.sleep(step.seconds)
+                continue
+            try:
+                response = self.post_form(step)
+            except Exception as exc:
+                error = exc
+
+    def post_form(self, step: "FormPost") -> httpx.Response:
+        """Send a `FormPost` on `http_client`, raising if it fails."""
+        try:
+            response = self.http_client.request(
+                **self.form_request(step.url, step.form)
+            )
+        except httpx.TimeoutException as exc:
+            raise FulcraTimeoutError(str(exc), url=step.url, method="POST") from exc
+        except httpx.RequestError as exc:
+            raise FulcraRequestError(str(exc), url=step.url, method="POST") from exc
+        self.check_form_response(response)
+        return response
+
+    def authorize_via_device_flow(
+        self,
+        prompt_callback: Optional[Callable] = None,
+    ) -> FulcraCredentials:
+        """Get a device code, prompt the user via a callback, then poll for a valid token"""
+        return self.run(self.device_flow_steps(prompt_callback))
+
+    def poll_for_token(
+        self,
+        device_code: str,
+        poll_timeout: datetime.timedelta = datetime.timedelta(seconds=900),
+        poll_interval: datetime.timedelta = datetime.timedelta(seconds=5),
+    ) -> FulcraCredentials:
+        return self.run(
+            self.poll_for_token_steps(device_code, poll_timeout, poll_interval)
+        )
 
     def authorize_via_authorization_code_flow(
         self,
         code: str,
         redirect_uri: str,
     ) -> FulcraCredentials:
-        """Exchange an authorization code for credentials, then fire an optional callback"""
-        creds = self.get_token(
+        """Exchange an authorization code for credentials"""
+        return self.get_token(
             "authorization_code",
             {"code": code, "redirect_uri": redirect_uri},
         )
-        return creds
 
     def make_authorization_code_url(
         self, redirect_uri: str, state: Optional[str] = None
@@ -264,79 +350,28 @@ class FulcraOIDCProvider:
 
     def get_device_code(self) -> Tuple[str, str, str, int, int]:
         """requests a device code and complete verification URI from auth0"""
-
-        return self.parse_device_code(self._post_form(*self.device_code_request()))
+        return self.run(self.device_code_steps())
 
     def get_token(self, grant_type: str, payload: dict) -> FulcraCredentials:
         """fetch a token from /oauth/token and return credentials"""
-
-        return self.credentials_from_token_response(
-            self._post_form(*self.token_request(grant_type, payload))
-        )
+        return self.run(self.token_steps(grant_type, payload))
 
     def refresh_credentials(self, credentials: FulcraCredentials) -> FulcraCredentials:
         """
         Exchange the refresh token for new credentials, retrying failures
-        that are likely to be temporary.
-
-        Raises:
-            FulcraReauthRequired: Auth0 rejected the refresh token.
-            FulcraAuthUnavailable: Auth0 couldn't be reached or kept failing.
+        that are likely to be temporary. See `refresh_steps`.
         """
-        steps = self.refresh_steps(credentials)
-        result: Optional[FulcraCredentials] = None
-        error: Optional[Exception] = None
-        while True:
-            try:
-                step = steps.throw(error) if error is not None else steps.send(result)
-            except StopIteration as done:
-                return done.value
-            result, error = None, None
-            if isinstance(step, Sleep):
-                time.sleep(step.seconds)
-                continue
-            try:
-                result = self.get_token(step.grant_type, step.payload)
-            except Exception as exc:
-                error = exc
-
-    def refresh_steps(
-        self, credentials: FulcraCredentials
-    ) -> Generator[
-        Union["TokenGrant", "Sleep"], Optional[FulcraCredentials], FulcraCredentials
-    ]:
-        """
-        The steps of a refresh, with its retry policy, for a client to perform.
-
-        Yields a `TokenGrant` (perform it and send back the credentials, or
-        throw in its error) or a `Sleep`, and returns the new credentials.
-        """
-        payload = self.refresh_payload(credentials)
-
-        delay = REFRESH_RETRY_DELAY
-        for attempt in range(REFRESH_ATTEMPTS):
-            try:
-                return (yield TokenGrant("refresh_token", payload))
-            except Exception as exc:
-                # FulcraRequestError, timeouts, and malformed responses are
-                # worth retrying; Auth0 rejecting the refresh token isn't.
-                if self.refresh_failure_is_permanent(exc):
-                    raise FulcraReauthRequired(_token_error(exc)) from exc
-                error: Exception = exc
-            if attempt + 1 < REFRESH_ATTEMPTS:
-                yield Sleep(delay)
-                delay *= 2
-        raise FulcraAuthUnavailable(
-            f"could not reach the Fulcra login service to refresh the access token: {error}"
-        ) from error
+        return self.run(self.refresh_steps(credentials))
 
 
 @dataclass(frozen=True)
-class TokenGrant:
-    """A request to /oauth/token (see `FulcraOIDCProvider.get_token`)."""
+class FormPost:
+    """A form POSTed to the login service (see `FulcraOIDCProvider.form_request`),
+    without the access token. Answered with its response, or a
+    `FulcraAPIError` if it failed."""
 
-    grant_type: str
-    payload: dict
+    url: str
+    form: dict
 
 
 @dataclass(frozen=True)
@@ -346,8 +381,14 @@ class Sleep:
     seconds: float
 
 
-def _token_error(exc: FulcraAPIError) -> str:
+# The steps of a login flow: what a client performs to run it.
+AuthSteps = Generator[Union[FormPost, Sleep], httpx.Response, _T]
+
+
+def _token_error(exc: Exception) -> str:
     """The OAuth error from a failed /oauth/token response, e.g. "invalid_grant: ..." """
+    if not isinstance(exc, FulcraAPIError):
+        return str(exc)
     try:
         body = exc.json()
         return ": ".join(

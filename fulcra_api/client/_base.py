@@ -38,6 +38,8 @@ from ._common import (
     FULCRA_OIDC_SCOPE,
     REFRESH_LEEWAY,
     UPLOAD_TIMEOUT,
+    prompt_device_login,
+    show,
 )
 from ._connections import Connections
 from ._data_types import DataTypes
@@ -66,6 +68,10 @@ class FulcraAPIBase(abc.ABC):
     """
 
     fulcra_credentials: Optional[FulcraCredentials] = None
+
+    # The HTTP client requests are sent on: an `httpx.Client` or, for
+    # `AsyncFulcraAPI`, an `httpx.AsyncClient`.
+    http_client: Any
 
     # Product tokens appended to the User-Agent of every request, e.g.
     # "my-tool/1.0". Subclasses can set this instead of passing
@@ -371,6 +377,84 @@ class FulcraAPIBase(abc.ABC):
     def webhooks(self) -> Webhooks[Self]:
         """The user's webhook subscriptions."""
         return Webhooks(self)
+
+    # --- logging in
+
+    @operation
+    def authorize(self) -> Steps[None]:
+        """
+        Request a device token, then prompt the user to authorize it.
+
+        This uses the Device Authorization workflow, which requires the user
+        to visit a link and confirm that the code shown on the screen matches.
+
+        This function will attempt to open the link in a new browwser tab (using
+        `webbrowser` module); it will also be either `print()`ed out (or `display()`ed
+        out if run inside Jupyter).
+
+        The function will wait until the user visits the page and authentiactes, or
+        until a specified time has passed.
+
+        Raises an exception on failure.
+
+        Examples:
+
+        >>> fulcra.authorize()
+        Use your browser to log in to Fulcra.  If the tab does not open
+        automatically, visit this URL to authenticate:
+        https://fulcra.us.auth0.com/activate?user_code=SJZC-GRBW
+
+        When the authorization succeeds, the following will be displayed:
+
+        ```
+        Authorization succeeded.
+        ```
+        """
+        if (
+            self.fulcra_credentials is not None
+            and not self.fulcra_credentials.is_expired()
+        ):
+            show(
+                "Your access token is still valid.",
+                html="<p>Your access token is still valid.</p>",
+            )
+            return
+
+        try:
+            self.fulcra_credentials = yield from self.oidc.device_flow_steps(
+                prompt_callback=prompt_device_login
+            )
+            show("Authorization succeeded.")
+        except Exception as exc:
+            raise Exception("Authorization failed. Re-run these calls") from exc
+
+    @operation
+    def authorize_with_authorization_code(
+        self, code: str, redirect_uri: str
+    ) -> Steps[None]:
+        """
+        Exchanges an authorization code for an access token, refresh token,
+        and ID token.
+
+        This method should be called after the user has been redirected back
+        to your application's `redirect_uri` with an authorization `code`.
+
+        Params:
+            code: The authorization code received from Auth0.
+            redirect_uri: The same `redirect_uri` that was used when requesting
+                          the authorization code.
+
+        Raises:
+            Exception: If the token exchange fails.
+        """
+        try:
+            self.fulcra_credentials = yield from self.oidc.token_steps(
+                "authorization_code", {"code": code, "redirect_uri": redirect_uri}
+            )
+            show("Authorization succeeded using authorization code.")
+        except Exception as exc:
+            self.fulcra_credentials = None
+            raise Exception("Failed to exchange authorization code for token.") from exc
 
     # --- calendars
 
@@ -719,6 +803,12 @@ class FulcraAPIBase(abc.ABC):
             return False
         return True
 
+    def _logged_in(self) -> FulcraCredentials:
+        """The credentials, where they're needed (e.g. to refresh them)."""
+        if self.fulcra_credentials is None:
+            raise Exception("Not logged in: call authorize() first.")
+        return self.fulcra_credentials
+
     def _can_retry_unauthorized(self) -> bool:
         """Whether a 401 can be retried once with a refreshed token."""
         return (
@@ -749,7 +839,7 @@ class FulcraAPIBase(abc.ABC):
         """Use credentials from a refresh, and tell the refresh callback."""
         # Preserve old refresh token if the server didn't issue a new one
         if new_creds.refresh_token is None:
-            new_creds.refresh_token = self.fulcra_credentials.refresh_token
+            new_creds.refresh_token = self._logged_in().refresh_token
 
         self.fulcra_credentials = new_creds
 

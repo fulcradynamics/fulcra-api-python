@@ -4,7 +4,8 @@ import datetime
 import json
 import os
 import os.path
-from typing import Any, Dict, List
+import webbrowser
+from typing import Any, Dict, List, Optional
 
 import httpx
 import jsonschema
@@ -15,13 +16,41 @@ from ..exceptions import (
 )
 
 try:
-    from IPython.display import HTML, display  # noqa: F401 (used by _sync)
+    from IPython.display import HTML, display
 
     is_notebook = True
 except ImportError:  # ugly
     is_notebook = False
     # Only used when is_notebook; defined so they can be imported regardless.
     HTML = display = None
+
+
+def show(text: str, html: Optional[str] = None) -> None:
+    """Tell the user `text`: printed, or displayed (as `html`, if given) in a
+    notebook."""
+    if is_notebook:
+        display(HTML(text if html is None else html))
+    else:
+        print(text)
+
+
+def prompt_device_login(device_code: str, uri: str, code: str) -> None:
+    """Send the user to log in: open `uri` in a browser tab, and say where to
+    go if it doesn't open (the code is what the page will show)."""
+    webbrowser.open_new_tab(uri)
+    show(
+        f"""
+                Use your browser to log in to Fulcra.  If the tab does not open
+                automatically, visit this URL to authenticate: {uri}
+                """,
+        html=f'<a href="{uri}" target="_blank">'
+        + "Use your browser to log in to Fulcra.  If "
+        + " the tab does not open automatically, click here to "
+        + "log in to Fulcra.</a>  The code displayed will "
+        + f"be: <b>{code}</b><p>After you have authorized, "
+        + "close the browser tab.</p>",
+    )
+
 
 FULCRA_OIDC_DOMAIN = os.environ.get("FULCRA_OIDC_DOMAIN", "fulcra.us.auth0.com")
 FULCRA_OIDC_CLIENT_ID = os.environ.get(
