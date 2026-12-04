@@ -197,7 +197,7 @@ def test_get_token_stamps_an_aware_expiry_with_a_timeout(provider):
 def test_rejected_refresh_token_needs_reauth_without_retrying(provider):
     with patch.object(
         provider,
-        "get_token",
+        "post_form",
         side_effect=api_error(
             403,
             {
@@ -205,10 +205,10 @@ def test_rejected_refresh_token_needs_reauth_without_retrying(provider):
                 "error_description": "Unknown or invalid refresh token.",
             },
         ),
-    ) as get_token:
+    ) as post_form:
         with pytest.raises(FulcraReauthRequired, match="invalid_grant"):
             provider.refresh_credentials(FulcraCredentials(refresh_token="rt"))
-    assert get_token.call_count == 1
+    assert post_form.call_count == 1
 
 
 @pytest.mark.parametrize(
@@ -222,21 +222,21 @@ def test_rejected_refresh_token_needs_reauth_without_retrying(provider):
 )
 def test_temporary_failures_are_retried_then_reported(provider, error):
     with patch("fulcra_api.oidc.time.sleep"), patch.object(
-        provider, "get_token", side_effect=error
-    ) as get_token:
+        provider, "post_form", side_effect=error
+    ) as post_form:
         with pytest.raises(FulcraAuthUnavailable):
             provider.refresh_credentials(FulcraCredentials(refresh_token="rt"))
-    assert get_token.call_count == 3
+    assert post_form.call_count == 3
 
 
 def test_temporary_failure_then_success(provider):
-    fresh = FulcraCredentials(access_token=make_jwt(3600))
+    fresh = make_jwt(3600)
+    token = httpx.Response(200, json={"access_token": fresh, "expires_in": 3600})
     with patch("fulcra_api.oidc.time.sleep"), patch.object(
-        provider, "get_token", side_effect=[api_error(502), fresh]
+        provider, "post_form", side_effect=[api_error(502), token]
     ):
-        assert (
-            provider.refresh_credentials(FulcraCredentials(refresh_token="rt")) is fresh
-        )
+        refreshed = provider.refresh_credentials(FulcraCredentials(refresh_token="rt"))
+    assert refreshed.access_token == fresh
 
 
 def expired_client(**kwargs) -> FulcraAPI:
