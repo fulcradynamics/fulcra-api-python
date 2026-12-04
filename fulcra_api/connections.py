@@ -7,9 +7,11 @@ has their own channel, a v1 ``Event/<uuid>`` data type with the fields in
 connection through a datashare named ``connect-our-agents: ...``. A message is
 one record on the sender's own channel.
 
-Like ``records``, this module sits between the transport (``core``) and the
-front-ends (the CLI, the MCP server): functions take a ``FulcraAPI`` as their
-first argument, return plain data, and raise plain ``ValueError``.
+This module holds what needs no API: resolving a connection from shares,
+and building and checking messages. Sending one is the clients'
+``connections`` namespace (``client.connections.send(...)``, on `FulcraAPI`
+and `AsyncFulcraAPI`); `send_agent_message` takes a ``FulcraAPI`` and calls
+it.
 """
 
 import datetime
@@ -17,9 +19,6 @@ from uuid import UUID, uuid4
 
 import jsonschema
 import jsonschema.exceptions
-
-from fulcra_api.exceptions import FulcraAPIError, FulcraHTTPError
-from fulcra_api.record_validation import is_unknown_fields_error, unknown_fields
 
 # Every share of a channel, in either direction, has a name starting with this.
 SHARE_NAME_PREFIX = "connect-our-agents"
@@ -290,28 +289,9 @@ def build_message(
     return record
 
 
-def _find_message(
-    source, channels: list[tuple[str, str]], message_id: str, now: datetime.datetime
-):
-    """The record with `message_id` on any of `channels`, and the channels that
-    couldn't be read."""
-    unread = []
-    for user, channel in channels:
-        entry = {
-            "id": channel,
-            "api_version": "v1",
-            "record_spec": {"type": "event"},
-            "fulcra_userid": user,
-        }
-        try:
-            found = source.records.get(entry, now - REPLY_LOOKBACK, now)
-        except FulcraHTTPError:
-            unread.append(channel)
-            continue
-        for record in found:
-            if str(record.get("id", "")).lower() == message_id:
-                return record, unread
-    return None, unread
+def _now() -> datetime.datetime:
+    """The time now. (Tests freeze it by replacing this module's datetime.)"""
+    return datetime.datetime.now(datetime.timezone.utc)
 
 
 def send_agent_message(
@@ -355,88 +335,15 @@ def send_agent_message(
     Raises:
         ValueError: if the message can't be sent as given; nothing is sent.
     """
-    if reply_to is not None and ack is not None:
-        raise ValueError("Give reply_to or ack, not both.")
-    kind = "reply" if reply_to is not None else "ack" if ack is not None else "message"
-    answers = reply_to if reply_to is not None else ack
-    if answers is not None:
-        answers = _uuid(answers, "The id of the message being answered")
-
-    # Check what can be checked before any request.
-    build_message(
+    return source.connections.send(
+        connection,
         sender=sender,
         body=body,
-        kind=kind,
         topic=topic,
         recipients=recipients,
         priority=priority,
-        in_reply_to=answers,
-        record_id=record_id,
-    )
-
-    channel, people = resolve_connection(source.get_datashares(), connection)
-
-    if answers is not None:
-        now = datetime.datetime.now(datetime.timezone.utc)
-        theirs = peer_channels(source.get_shared_datasets(), people)
-        if not theirs:
-            raise ValueError(
-                "Nobody in this connection shares a channel with you, so there's "
-                f"no message of theirs to answer. Send a message instead of a {kind}."
-            )
-        message, unread = _find_message(source, theirs, answers, now)
-        if message is None:
-            mine, _ = _find_message(
-                source, [(source.get_fulcra_userid(), channel)], answers, now
-            )
-            if mine is not None:
-                raise ValueError(
-                    f"{answers} is one of your own messages. Answer theirs: use "
-                    "the id of a message on their channel."
-                )
-            if unread:
-                raise ValueError(
-                    f"Couldn't find message {answers}: {', '.join(unread)} couldn't "
-                    "be read. Try again shortly."
-                )
-        message = check_answerable(message, answers, kind)
-        if topic is None:
-            topic = message.get("topic")
-
-    record = build_message(
-        sender=sender,
-        body=body,
-        kind=kind,
-        topic=topic,
-        recipients=recipients,
-        priority=priority,
-        in_reply_to=answers,
+        reply_to=reply_to,
+        ack=ack,
         record_id=record_id,
         sources=sources,
     )
-
-    # Against the channel's own schema: also refuses a type that isn't yours,
-    # or isn't a channel.
-    try:
-        errors = source.validate_records(channel, [record], "v1")
-    except FulcraAPIError as e:
-        if e.status_code == 404:
-            raise ValueError(f"{channel} isn't one of your data types.")
-        raise
-    if unknown := [e for _, _, e in errors if is_unknown_fields_error(e)]:
-        raise ValueError(
-            f"{channel} isn't a {SHARE_NAME_PREFIX} channel: it has no "
-            f"{', '.join(unknown_fields(unknown[0]))} field."
-        )
-    if errors:
-        _, message_text, _ = errors[0]
-        raise ValueError(f"{channel} doesn't take this message: {message_text}")
-
-    # One message: deliver it right away, so the recipient's webhooks fire now.
-    response = source.record_data_type(channel, [record], "v1", delivery="immediate")
-    return {
-        "id": record["id"],
-        "channel": channel,
-        "upload_id": response.get("upload_id"),
-        "record": record,
-    }
