@@ -1003,68 +1003,16 @@ class FulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
         unit: Optional[str] = None,
         scale_labels: Optional[List[str]] = None,
     ) -> Dict:
-        tag_ids = []
-        if len(tags) > 0:
-            tag_ids = [t["id"] for t in self.create_tags(tags)]
-
-        spec = None
-        measurement_spec = None
-        if annotation_type == "duration":
-            measurement_spec = {
-                "measurement_type": "duration",
-                "value_type": "duration",
-                "unit": None,
-            }
-        elif annotation_type == "boolean":
-            measurement_spec = {
-                "measurement_type": "boolean",
-                "value_type": "boolean",
-                "unit": None,
-                "boolean": {"value": value},
-            }
-        elif annotation_type == "numeric":
-            measurement_spec = {
-                "measurement_type": "custom",
-                "unit": unit,
-                "custom": {"value": value},
-            }
-        elif annotation_type == "scale":
-            spec = {
-                "scale": {
-                    "label_mapping": {
-                        "mapping_type": "string",
-                        "string": {
-                            "mapping": (
-                                {(i + 1): v for i, v in enumerate(scale_labels)}
-                                if scale_labels
-                                else None
-                            )
-                        },
-                    }
-                }
-            }
-            measurement_spec = {
-                "measurement_type": "scale",
-                "value_type": "integer",
-                "unit": None,
-                "scale": {"value": None, "min_allowed": 1, "max_allowed": 5},
-            }
-
-        if metric_kind is not None and measurement_spec is not None:
-            measurement_spec["metric_kind"] = metric_kind
-
-        annotation_body = {
-            "name": name,
-            "description": description or "",
-            "annotation_type": annotation_type,
-            "measurement_spec": measurement_spec,
-            "tags": tag_ids,
-            "spec": spec,
-        }
-        resp = self.fulcra_api(
-            "/user/v1alpha1/annotation", data=annotation_body, method="POST"
+        return self.data_types.create_annotation(
+            annotation_type,
+            name,
+            description,
+            tags,
+            metric_kind,
+            value,
+            unit,
+            scale_labels,
         )
-        return json.loads(resp)
 
     def delete_annotation(self, annotation_id: str):
         """
@@ -1072,8 +1020,7 @@ class FulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
 
         Requires a valid access token.
         """
-
-        self.fulcra_api(f"user/v1alpha1/annotation/{annotation_id}", method="DELETE")
+        self.data_types.delete_annotation(annotation_id)
 
     def restore_annotation(self, annotation_id: str):
         """
@@ -1081,11 +1028,7 @@ class FulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
 
         Requires a valid access token.
         """
-
-        resp = self.fulcra_api(
-            f"user/v1alpha1/annotation/{annotation_id}/cancel_deletion", method="POST"
-        )
-        return json.loads(resp)
+        return self.data_types.restore_annotation(annotation_id)
 
     def get_webhooks(self) -> list[dict]:
         """List the authenticated user's webhook subscriptions (without secrets)."""
@@ -1140,10 +1083,7 @@ class FulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
         Returns:
             The created data type's spec (including its "<BaseType>/<UUID>" id).
         """
-        resp = self.fulcra_api(
-            f"/input/v1/data_type/{base_type}", data=body, method="POST"
-        )
-        return json.loads(resp)
+        return self._run(self.data_types._post_v1(base_type, body))
 
     def update_data_type(self, base_type: str, data_type_id: str, body: dict) -> dict:
         """
@@ -1161,12 +1101,7 @@ class FulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
         Returns:
             The updated data type's spec.
         """
-        resp = self.fulcra_api(
-            f"/input/v1/data_type/{base_type}/{data_type_id}",
-            data=body,
-            method="PUT",
-        )
-        return json.loads(resp)
+        return self.data_types.update(base_type, data_type_id, body)
 
     def record_data_type(
         self,
