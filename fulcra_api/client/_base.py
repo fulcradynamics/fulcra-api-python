@@ -29,6 +29,7 @@ from ._common import (
     REFRESH_LEEWAY,
     UPLOAD_TIMEOUT,
 )
+from ._groups import Groups
 from ._namespace import operation
 from ._records import Records
 from ._shares import Shares
@@ -317,6 +318,11 @@ class FulcraAPIBase(abc.ABC):
     def catalog(self) -> Catalog[Self]:
         """The data types the user can query or record, and their schemas."""
         return Catalog(self)
+
+    @property
+    def groups(self) -> Groups[Self]:
+        """Data groups: those you own, and those you've joined."""
+        return Groups(self)
 
     @property
     def shares(self) -> Shares[Self]:
