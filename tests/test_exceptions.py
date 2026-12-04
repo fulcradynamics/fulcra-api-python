@@ -1,12 +1,8 @@
 """Tests for the transport-independent Fulcra exception hierarchy and boundary translation."""
 
-from email.message import Message
-import http.client
 import io
-import json
-import urllib.request
-from urllib.error import HTTPError, URLError
 
+import httpx
 import pytest
 from click.testing import CliRunner
 
@@ -109,69 +105,57 @@ def test_api_error_detail_variants():
     assert str(empty_without_reason) == "HTTP 503"
 
 
-def test_fulcra_api_translates_http_error(monkeypatch):
-    headers = Message()
-    headers["X-Trace"] = "abc"
-
-    def fail(req):
-        raise HTTPError(
-            req.full_url,
+def test_fulcra_api_translates_http_error():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
             403,
-            "Forbidden",
-            headers,
-            io.BytesIO(b'{"detail": "not allowed"}'),
+            headers={"X-Trace": "abc"},
+            json={"detail": "not allowed"},
         )
 
-    monkeypatch.setattr(urllib.request, "urlopen", fail)
-
+    http_client = httpx.Client(transport=httpx.MockTransport(handler))
     with pytest.raises(FulcraAPIError) as excinfo:
-        offline_client().fulcra_api("/user/v1alpha1/info")
+        offline_client(http_client=http_client).fulcra_api("/user/v1alpha1/info")
 
     err = excinfo.value
     assert err.status_code == 403
     assert err.reason == "Forbidden"
     assert err.detail == "not allowed"
-    assert err.headers.get("X-Trace") == "abc"
+    assert err.headers.get("x-trace") == "abc"
     assert err.method == "GET"
     assert err.url is not None and err.url.endswith("/user/v1alpha1/info")
-    assert isinstance(err.__cause__, HTTPError)
+    assert isinstance(err.__cause__, httpx.HTTPStatusError)
 
 
 @pytest.mark.parametrize(
     ("transport_exc", "expected_cls"),
     [
-        (URLError("DNS lookup failed"), FulcraRequestError),
-        (URLError(TimeoutError("connect timed out")), FulcraTimeoutError),
-        (TimeoutError("read timed out"), FulcraTimeoutError),
-        (http.client.RemoteDisconnected("peer closed"), FulcraRequestError),
+        (httpx.ConnectError("DNS lookup failed"), FulcraRequestError),
+        (httpx.ConnectTimeout("connect timed out"), FulcraTimeoutError),
+        (httpx.ReadTimeout("read timed out"), FulcraTimeoutError),
+        (httpx.RemoteProtocolError("peer closed"), FulcraRequestError),
     ],
 )
-def test_fulcra_api_translates_transport_errors(
-    monkeypatch, transport_exc, expected_cls
-):
-    def fail(req):
+def test_fulcra_api_translates_transport_errors(transport_exc, expected_cls):
+    def handler(request: httpx.Request) -> httpx.Response:
         raise transport_exc
 
-    monkeypatch.setattr(urllib.request, "urlopen", fail)
-
+    http_client = httpx.Client(transport=httpx.MockTransport(handler))
     with pytest.raises(expected_cls) as excinfo:
-        offline_client().fulcra_api("/user/v1alpha1/info")
+        offline_client(http_client=http_client).fulcra_api("/user/v1alpha1/info")
 
     assert isinstance(excinfo.value, FulcraHTTPError)
     assert excinfo.value.method == "GET"
     assert excinfo.value.__cause__ is transport_exc
 
 
-def test_upload_file_translates_presigned_upload_errors(monkeypatch):
-    client = offline_client()
+def test_upload_file_translates_presigned_upload_errors():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(413, content=b"too big")
+
+    http_client = httpx.Client(transport=httpx.MockTransport(handler))
+    client = offline_client(http_client=http_client)
     capture_request(client, response=b'{"url": "https://upload.example/x"}')
-
-    def fail(req):
-        raise HTTPError(
-            req.full_url, 413, "Payload Too Large", Message(), io.BytesIO(b"too big")
-        )
-
-    monkeypatch.setattr(urllib.request, "urlopen", fail)
 
     with pytest.raises(FulcraAPIError) as excinfo:
         client.upload_file(io.BytesIO(b"hi"), "text/plain", 2, "/notes/a.txt")
@@ -181,32 +165,40 @@ def test_upload_file_translates_presigned_upload_errors(monkeypatch):
     assert excinfo.value.url == "https://upload.example/x"
 
 
-def test_oidc_translates_http_and_transport_errors(monkeypatch):
+def test_oidc_translates_http_and_transport_errors():
+    def fail_http(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(400, json={"error": "invalid_request"})
+
     provider = FulcraOIDCProvider(
-        domain="auth.example", client_id="cid", scope="openid", audience="aud"
+        domain="auth.example",
+        client_id="cid",
+        scope="openid",
+        audience="aud",
+        http_client=httpx.Client(transport=httpx.MockTransport(fail_http)),
     )
-
-    def fail_http(req, timeout=None):
-        raise HTTPError(
-            req.full_url,
-            400,
-            "Bad Request",
-            Message(),
-            io.BytesIO(json.dumps({"error": "invalid_request"}).encode()),
-        )
-
-    monkeypatch.setattr(urllib.request, "urlopen", fail_http)
     with pytest.raises(FulcraAPIError) as excinfo:
         provider.get_device_code()
     assert excinfo.value.status_code == 400
     assert excinfo.value.json() == {"error": "invalid_request"}
 
-    def fail_timeout(req, timeout=None):
-        raise URLError(TimeoutError("timed out"))
+    def fail_timeout(request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("timed out")
 
-    monkeypatch.setattr(urllib.request, "urlopen", fail_timeout)
+    provider.http_client = httpx.Client(transport=httpx.MockTransport(fail_timeout))
     with pytest.raises(FulcraTimeoutError):
         provider.get_token("refresh_token", {"refresh_token": "rt"})
+
+
+def test_fulcra_api_path_without_leading_slash():
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(str(request.url))
+        return httpx.Response(200, content=b"{}")
+
+    http_client = httpx.Client(transport=httpx.MockTransport(handler))
+    offline_client(http_client=http_client).fulcra_api("user/v1alpha1/preferences")
+    assert seen == ["https://api.fulcradynamics.com/user/v1alpha1/preferences"]
 
 
 def test_cli_formats_request_errors_cleanly():

@@ -3,8 +3,8 @@
 import io
 import json
 import sys
-import urllib.request
 
+import httpx
 import pytest
 from click.testing import CliRunner
 
@@ -20,20 +20,19 @@ from .conftest import offline_client
 LIBRARY = f"fulcra-api/{__version__} python/{sys.version_info[0]}.{sys.version_info[1]}"
 
 
-class FakeResponse(io.BytesIO):
-    status = 200
-
-
 def capture_user_agents(monkeypatch, body: dict | None = None) -> list[str | None]:
-    """Replace urlopen everywhere and collect the User-Agent of each request."""
+    """Intercept all httpx requests and collect the User-Agent of each one."""
     seen: list[str | None] = []
 
-    def fake_urlopen(req, *args, **kwargs):
-        # urllib.request.Request stores header names capitalized ("User-agent").
-        seen.append(req.get_header("User-agent"))
-        return FakeResponse(json.dumps(body or {}).encode())
+    def fake_send(self, request: httpx.Request, *args, **kwargs) -> httpx.Response:
+        seen.append(request.headers.get("user-agent"))
+        return httpx.Response(
+            200,
+            content=json.dumps(body or {}).encode(),
+            request=request,
+        )
 
-    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(httpx.Client, "send", fake_send)
     return seen
 
 

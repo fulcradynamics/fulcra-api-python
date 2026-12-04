@@ -1,7 +1,7 @@
 import datetime
-import urllib.request
 from typing import List
 
+import httpx
 import pytest
 
 from fulcra_api.core import FulcraGroupParticipant
@@ -96,29 +96,24 @@ def test_group_participant_v1_params():
         )
 
 
-def test_empty_body_is_sent(monkeypatch):
+def test_empty_body_is_sent():
     """Regression test: data={} must send an empty JSON body, not no body."""
-    client = offline_client()
     captured = {}
 
-    def fake_urlopen(req):
-        captured["data"] = req.data
-        captured["content_type"] = req.headers.get("Content-type")
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured["data"] = request.read()
+        captured["content_type"] = request.headers.get("content-type")
+        return httpx.Response(200, content=b"{}")
 
-        class Resp:
-            def read(self):
-                return b"{}"
-
-        return Resp()
-
-    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    http_client = httpx.Client(transport=httpx.MockTransport(handler))
+    client = offline_client(http_client=http_client)
 
     client.set_group_participant_metadata("gid", "pid", {})
     assert captured["data"] == b"{}"
     assert captured["content_type"] == "application/json"
 
     client.fulcra_api("/user/v1/group")
-    assert captured["data"] is None
+    assert captured["data"] == b""
     assert captured["content_type"] is None
 
 

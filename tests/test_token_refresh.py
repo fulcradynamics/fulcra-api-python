@@ -10,16 +10,15 @@ twice.
 import base64
 import datetime
 import importlib
-import io
 import json
 import os
 import stat
 import sys
 import time
 from unittest.mock import MagicMock, patch
-from urllib.error import HTTPError
 
 import click
+import httpx
 import pytest
 from click.testing import CliRunner
 
@@ -63,16 +62,6 @@ def api_error(code: int, body: dict | None = None) -> FulcraAPIError:
         "error",
         body=json.dumps(body or {}).encode(),
         url="https://example/oauth/token",
-    )
-
-
-def urllib_http_error(code: int, body: dict | None = None) -> HTTPError:
-    return HTTPError(
-        "https://example/oauth/token",
-        code,
-        "error",
-        {},  # type: ignore[arg-type]
-        io.BytesIO(json.dumps(body or {}).encode()),
     )
 
 
@@ -186,16 +175,19 @@ def test_from_json_returns_aware_datetimes():
 
 def test_get_token_stamps_an_aware_expiry_with_a_timeout(provider):
     token = make_jwt(86400)
-    response = MagicMock()
-    response.read.return_value = json.dumps(
-        {"access_token": token, "expires_in": 86400, "refresh_token": "rt2"}
-    ).encode()
-    with patch(
-        "fulcra_api.oidc.urllib.request.urlopen", return_value=response
-    ) as urlopen:
-        creds = provider.get_token("refresh_token", {"refresh_token": "rt"})
+    seen: list[httpx.Request] = []
 
-    assert urlopen.call_args.kwargs["timeout"] > 0
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(
+            200,
+            json={"access_token": token, "expires_in": 86400, "refresh_token": "rt2"},
+        )
+
+    provider.http_client = httpx.Client(transport=httpx.MockTransport(handler))
+    creds = provider.get_token("refresh_token", {"refresh_token": "rt"})
+
+    assert seen[0].extensions["timeout"]["read"] > 0
     assert creds.access_token_expiration == jwt_expiration(token)
 
 
@@ -255,63 +247,82 @@ def expired_client(**kwargs) -> FulcraAPI:
 
 
 def test_failed_refresh_raises_instead_of_sending_an_expired_token():
-    client = expired_client()
+    seen: list[httpx.Request] = []
+    client = expired_client(
+        http_client=httpx.Client(
+            transport=httpx.MockTransport(lambda req: seen.append(req) or httpx.Response(200))
+        )
+    )
     with patch.object(
         client.oidc,
         "refresh_credentials",
         side_effect=FulcraReauthRequired("invalid_grant"),
-    ), patch("fulcra_api.core.urllib.request.urlopen") as urlopen:
+    ):
         with pytest.raises(FulcraReauthRequired):
             client.fulcra_api("/user/v1alpha1/info")
-    urlopen.assert_not_called()
+    assert seen == []
 
 
 def test_token_about_to_expire_is_refreshed_before_the_request():
+    seen: list[httpx.Request] = []
     client = FulcraAPI(
-        credentials=FulcraCredentials(access_token=make_jwt(20), refresh_token="rt")
+        credentials=FulcraCredentials(access_token=make_jwt(20), refresh_token="rt"),
+        http_client=httpx.Client(
+            transport=httpx.MockTransport(
+                lambda req: seen.append(req) or httpx.Response(200, content=b"{}")
+            )
+        ),
     )
     fresh = make_jwt(3600)
     with patch.object(
         client.oidc,
         "refresh_credentials",
         return_value=FulcraCredentials(access_token=fresh),
-    ), patch("fulcra_api.core.urllib.request.urlopen") as urlopen:
-        urlopen.return_value.read.return_value = b"{}"
+    ):
         client.fulcra_api("/user/v1alpha1/info")
-    assert urlopen.call_args.args[0].get_header("Authorization") == f"Bearer {fresh}"
+    assert seen[-1].headers.get("authorization") == f"Bearer {fresh}"
 
 
 def test_failed_refresh_of_a_still_valid_token_still_sends_it():
     held = make_jwt(20)
+    seen: list[httpx.Request] = []
     client = FulcraAPI(
-        credentials=FulcraCredentials(access_token=held, refresh_token="rt")
+        credentials=FulcraCredentials(access_token=held, refresh_token="rt"),
+        http_client=httpx.Client(
+            transport=httpx.MockTransport(
+                lambda req: seen.append(req) or httpx.Response(200, content=b"{}")
+            )
+        ),
     )
     with patch.object(
         client.oidc, "refresh_credentials", side_effect=FulcraAuthUnavailable("down")
-    ), patch("fulcra_api.core.urllib.request.urlopen") as urlopen:
-        urlopen.return_value.read.return_value = b"{}"
+    ):
         client.fulcra_api("/user/v1alpha1/info")
-    assert urlopen.call_args.args[0].get_header("Authorization") == f"Bearer {held}"
+    assert seen[-1].headers.get("authorization") == f"Bearer {held}"
 
 
 def test_401_refreshes_and_retries_once():
     # e.g. a wrong local clock made an expired token look valid
+    seen: list[httpx.Request] = []
+    responses = [httpx.Response(401), httpx.Response(200, content=b"{}")]
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        seen.append(req)
+        return responses[len(seen) - 1]
+
     client = FulcraAPI(
-        credentials=FulcraCredentials(access_token=make_jwt(3600), refresh_token="rt")
+        credentials=FulcraCredentials(access_token=make_jwt(3600), refresh_token="rt"),
+        http_client=httpx.Client(transport=httpx.MockTransport(handler)),
     )
     fresh = make_jwt(3600) + "x"
-    ok = MagicMock()
-    ok.read.return_value = b"{}"
     with patch.object(
         client.oidc,
         "refresh_credentials",
         return_value=FulcraCredentials(access_token=fresh),
-    ), patch(
-        "fulcra_api.core.urllib.request.urlopen", side_effect=[urllib_http_error(401), ok]
-    ) as urlopen:
+    ):
         assert client.fulcra_api("/user/v1alpha1/info") == b"{}"
-    assert urlopen.call_count == 2
-    assert urlopen.call_args.args[0].get_header("Authorization") == f"Bearer {fresh}"
+    assert len(seen) == 2
+    assert seen[-1].headers.get("authorization") == f"Bearer {fresh}"
 
 
 def test_refresh_access_token_keeps_returning_false_on_failure():
