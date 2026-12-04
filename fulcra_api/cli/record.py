@@ -275,8 +275,7 @@ def record(
             raise click.ClickException("No valid records found in input")
 
         try:
-            result = records_lib.record(
-                fulcra_api,
+            result = fulcra_api.records.record(
                 data_type,
                 records,
                 tags=tags,
@@ -416,7 +415,7 @@ def delete_records(
         # Validate records unless --no-validate
         if not no_validate:
             try:
-                errors = fulcra_api.validate_records(
+                errors = fulcra_api.records.validate(
                     "DeletedRecord", records, api_version=data_type["api_version"]
                 )
                 if errors:
@@ -436,8 +435,8 @@ def delete_records(
                     )
 
         # Record the tombstones
-        response = fulcra_api.record_data_type(
-            data_type="DeletedRecord",
+        response = fulcra_api.records.upload(
+            data_type_id="DeletedRecord",
             records=records,
             api_version=data_type["api_version"],
         )

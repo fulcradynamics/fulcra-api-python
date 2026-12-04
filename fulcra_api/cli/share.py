@@ -33,7 +33,7 @@ def list_outgoing(fulcra_api: FulcraAPI):
     List all data shares that you have created to share your data with others.
     """
     try:
-        results = fulcra_api.get_datashares()
+        results = fulcra_api.shares.list_outgoing()
     except FulcraHTTPError as exc:
         raise click.ClickException(f"Failed to retrieve outgoing shares: {error_message(exc)}") from exc
 
@@ -54,7 +54,7 @@ def list_incoming(fulcra_api: FulcraAPI):
     grant on one share produces one entry for each.
     """
     try:
-        results = fulcra_api.get_shared_datasets()
+        results = fulcra_api.shares.list_incoming()
     except FulcraHTTPError as exc:
         raise click.ClickException(f"Failed to retrieve incoming shares: {error_message(exc)}") from exc
 
@@ -178,7 +178,7 @@ def create(
 
     # Create the datashare
     try:
-        result = fulcra_api.create_datashare(
+        result = fulcra_api.shares.create(
             datashare_name=datashare_name,
             fulcra_data_types=share_types,
             allowed_user_ids=sorted(user_ids),
@@ -203,7 +203,7 @@ def delete(fulcra_api: FulcraAPI, share_id: str):
     SHARE_ID: UUID of the share to delete
     """
     try:
-        fulcra_api.delete_datashare(share_id)
+        fulcra_api.shares.delete(share_id)
         click.echo(f"Share {share_id} deleted successfully")
     except FulcraHTTPError as exc:
         raise click.ClickException(f"Failed to delete share: {error_message(exc)}") from exc
@@ -225,7 +225,7 @@ def leave(fulcra_api: FulcraAPI, grant_id: str):
     GRANT_ID: the grant_id of the grant, from 'fulcra share list-incoming'
     """
     try:
-        fulcra_api.delete_dataset_permission(grant_id)
+        fulcra_api.shares.leave(grant_id)
         click.echo(f"Successfully left share {grant_id}")
     except FulcraHTTPError as exc:
         hint = ""
@@ -528,7 +528,7 @@ def update(
         nonlocal current_share
         if current_share is None:
             try:
-                current_share = fulcra_api.get_datashare(share_id)
+                current_share = fulcra_api.shares.get(share_id)
             except FulcraAPIError as exc:
                 if exc.status_code == 404:
                     raise click.ClickException(f"Share {share_id} not found")
@@ -651,7 +651,7 @@ def update(
             update_kwargs["time_end"] = None
 
         # Update the share
-        result = fulcra_api.update_datashare(**update_kwargs)
+        result = fulcra_api.shares.update(**update_kwargs)
         click.echo(json.dumps(result))
 
     except FulcraHTTPError as exc:
@@ -695,7 +695,7 @@ def shared_data_types(
     fulcra share shared-data-types <USER-UUID> "1 week"
     """
     try:
-        resp = fulcra_api.list_shared_data_types(user_id, start_time, end_time)
+        resp = fulcra_api.shares.shared_data_types(user_id, start_time, end_time)
     except FulcraHTTPError as exc:
         raise click.ClickException(f"Failed to retrieve shared data types: {error_message(exc)}") from exc
 
