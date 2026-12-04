@@ -157,6 +157,11 @@ class FakeBackend:
       ``records_response`` is the JSONL to answer with (bytes or an
       ``httpx.Response``, or a function of the query and user id giving one).
     - ``tags``: the user's tags; creating one adds it with id ``tag-<name>``.
+    - ``data_type_request``: the last v1 data type create or update:
+      ``base_type``, ``id`` (for an update) and ``body``. Answered with
+      ``data_type_response``.
+    - ``annotation_request``: the body of the last annotation created.
+      Answered with ``annotation_response``.
     - ``routes``: ``(method, path) -> JSON`` for anything else. Any other
       request fails the test.
     """
@@ -170,6 +175,10 @@ class FakeBackend:
         self.record_queries: list[tuple] = []
         self.records_response = b""
         self.tags: list[dict] = []
+        self.data_type_request: dict = {}
+        self.data_type_response: dict = {"id": "x"}
+        self.annotation_request: dict = {}
+        self.annotation_response: dict = {"id": "x"}
         self.routes: dict = {}
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
@@ -211,6 +220,17 @@ class FakeBackend:
             tag = {"id": f"tag-{name}", "name": name}
             self.tags.append(tag)
             return httpx.Response(200, json=tag)
+        if m := re.fullmatch(r"/input/v1/data_type/([^/]+)(?:/([^/]+))?", path):
+            self.data_type_request.clear()
+            self.data_type_request["base_type"] = m.group(1)
+            if m.group(2):
+                self.data_type_request["id"] = m.group(2)
+            self.data_type_request["body"] = _decode_body(request)
+            return httpx.Response(200, json=self.data_type_response)
+        if method == "POST" and path == "/user/v1alpha1/annotation":
+            self.annotation_request.clear()
+            self.annotation_request.update(_decode_body(request))
+            return httpx.Response(200, json=self.annotation_response)
         if (method, path) in self.routes:
             return httpx.Response(200, json=self.routes[(method, path)])
         raise AssertionError(f"FakeBackend has no route for {method} {request.url}")
