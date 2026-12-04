@@ -7,7 +7,7 @@
 - `FileDownload`: a file being downloaded (see `FulcraAPI.files.download`).
 """
 
-from ._access import FulcraDataAccessMixin
+from ._access import FulcraDataAccessMixin, FulcraDataFrameMixin
 from ._async import AsyncFulcraAPI
 from ._base import FulcraAPIBase
 from ._files import FileDownload
@@ -20,5 +20,6 @@ __all__ = [
     "FulcraAPI",
     "FulcraAPIBase",
     "FulcraDataAccessMixin",
+    "FulcraDataFrameMixin",
     "FulcraGroupParticipant",
 ]
