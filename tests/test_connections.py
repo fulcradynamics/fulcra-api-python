@@ -4,12 +4,12 @@ the library's `connections` module and `fulcra connection send`."""
 import json
 import uuid
 
+import httpx
 import jsonschema
 import pytest
 from click.testing import CliRunner
 
 from fulcra_api import connections
-from fulcra_api.exceptions import FulcraAPIError
 from fulcra_api.cli.connection import connection
 from fulcra_api.core import FulcraAPI
 
@@ -47,7 +47,10 @@ class FakeFulcra(FulcraAPI):
     """An offline client, faking just the methods the connections module uses."""
 
     def __init__(self, outgoing_shares=None, incoming_grants=None, channels=None):
-        super().__init__(credentials=offline_client().fulcra_credentials)
+        super().__init__(
+            credentials=offline_client().fulcra_credentials,
+            http_client=httpx.Client(transport=httpx.MockTransport(self._serve)),
+        )
         self.outgoing_shares = (
             outgoing_shares
             if outgoing_shares is not None
@@ -91,11 +94,15 @@ class FakeFulcra(FulcraAPI):
             {"grant_type": "self", "sharing_fulcra_userid": ME}
         ] + self.incoming_grants
 
-    def fulcra_v1_records(self, query, fulcra_userid=None):
-        [channel] = [c for c in self.channels if c in query]
+    def _serve(self, request: httpx.Request) -> httpx.Response:
+        """Reading a channel: the v1 records endpoint."""
+        assert request.url.path == "/data/v1/records", request.url
+        [channel] = [c for c in self.channels if c in request.url.params["q"]]
         if channel in self.unreadable:
-            raise FulcraAPIError(403, "Forbidden", url="url")
-        return "\n".join(json.dumps(r) for r in self.channels[channel])
+            return httpx.Response(403)
+        return httpx.Response(
+            200, text="\n".join(json.dumps(r) for r in self.channels[channel])
+        )
 
     def validate_records(self, data_type, records, api_version="v1alpha1", **kwargs):
         return self.validation_errors

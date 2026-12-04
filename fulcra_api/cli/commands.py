@@ -4,7 +4,7 @@ from typing import List, Optional, Tuple
 
 import click
 
-from fulcra_api import data_type_management, records
+from fulcra_api import data_type_management
 from fulcra_api.core import FulcraAPI
 from fulcra_api.exceptions import FulcraAPIError, FulcraHTTPError
 
@@ -701,9 +701,7 @@ def get_records(
     results = []
     for dt in data_type:
         try:
-            results += records.get_records(
-                source, dt, start_time, end_time, latest=latest
-            )
+            results += source.records.get(dt, start_time, end_time, latest=latest)
         except ValueError as exc:
             raise click.ClickException(str(exc))
         except FulcraAPIError as exc:
