@@ -17,7 +17,7 @@ import stat
 import sys
 import time
 from unittest.mock import MagicMock, patch
-from urllib.error import HTTPError, URLError
+from urllib.error import HTTPError
 
 import click
 import pytest
@@ -29,6 +29,11 @@ from fulcra_api.cli import (
     FulcraGroup,
 )
 from fulcra_api.core import FulcraAPI
+from fulcra_api.exceptions import (
+    FulcraAPIError,
+    FulcraRequestError,
+    FulcraTimeoutError,
+)
 from fulcra_api.credentials import FulcraCredentials, jwt_expiration
 from fulcra_api.credentials_store import CredentialsFile
 from fulcra_api.oidc import (
@@ -52,7 +57,16 @@ def make_jwt(expires_in: float) -> str:
     return f"{part({'alg': 'none'})}.{part({'exp': exp, 'sub': 'u'})}.sig"
 
 
-def http_error(code: int, body: dict | None = None) -> HTTPError:
+def api_error(code: int, body: dict | None = None) -> FulcraAPIError:
+    return FulcraAPIError(
+        code,
+        "error",
+        body=json.dumps(body or {}).encode(),
+        url="https://example/oauth/token",
+    )
+
+
+def urllib_http_error(code: int, body: dict | None = None) -> HTTPError:
     return HTTPError(
         "https://example/oauth/token",
         code,
@@ -192,7 +206,7 @@ def test_rejected_refresh_token_needs_reauth_without_retrying(provider):
     with patch.object(
         provider,
         "get_token",
-        side_effect=http_error(
+        side_effect=api_error(
             403,
             {
                 "error": "invalid_grant",
@@ -208,10 +222,10 @@ def test_rejected_refresh_token_needs_reauth_without_retrying(provider):
 @pytest.mark.parametrize(
     "error",
     [
-        URLError("no route to host"),
-        TimeoutError("timed out"),
-        http_error(503),
-        http_error(429),
+        FulcraRequestError("no route to host"),
+        FulcraTimeoutError("timed out"),
+        api_error(503),
+        api_error(429),
     ],
 )
 def test_temporary_failures_are_retried_then_reported(provider, error):
@@ -226,7 +240,7 @@ def test_temporary_failures_are_retried_then_reported(provider, error):
 def test_temporary_failure_then_success(provider):
     fresh = FulcraCredentials(access_token=make_jwt(3600))
     with patch("fulcra_api.oidc.time.sleep"), patch.object(
-        provider, "get_token", side_effect=[http_error(502), fresh]
+        provider, "get_token", side_effect=[api_error(502), fresh]
     ):
         assert (
             provider.refresh_credentials(FulcraCredentials(refresh_token="rt")) is fresh
@@ -293,7 +307,7 @@ def test_401_refreshes_and_retries_once():
         "refresh_credentials",
         return_value=FulcraCredentials(access_token=fresh),
     ), patch(
-        "fulcra_api.core.urllib.request.urlopen", side_effect=[http_error(401), ok]
+        "fulcra_api.core.urllib.request.urlopen", side_effect=[urllib_http_error(401), ok]
     ) as urlopen:
         assert client.fulcra_api("/user/v1alpha1/info") == b"{}"
     assert urlopen.call_count == 2

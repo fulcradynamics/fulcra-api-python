@@ -452,19 +452,19 @@ def test_datashare_with_an_unknown_group_is_rejected(fulcra_client):
     A share naming a group that doesn't exist is refused outright, and no
     half-created share is left behind.
     """
-    from urllib.error import HTTPError
+    from fulcra_api.exceptions import FulcraAPIError
 
     missing_group_id = "11111111-1111-4111-8111-111111111111"
     share_name = "fulcra-api-python unknown group test"
 
-    with pytest.raises(HTTPError) as excinfo:
+    with pytest.raises(FulcraAPIError) as excinfo:
         fulcra_client.create_datashare(
             datashare_name=share_name,
             fulcra_data_types=["StepCount"],
             allowed_group_ids=[missing_group_id],
         )
-    assert excinfo.value.code == 400
-    assert missing_group_id in excinfo.value.read().decode("utf-8")
+    assert excinfo.value.status_code == 400
+    assert missing_group_id in excinfo.value.text
 
     assert not any(
         s["datashare_name"] == share_name for s in fulcra_client.get_datashares()

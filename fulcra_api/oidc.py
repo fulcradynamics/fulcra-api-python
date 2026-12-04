@@ -1,15 +1,24 @@
 """OIDC mechanics for authenticating with the Fulcra API"""
 
 import datetime
+import http.client
 import json
 import time
 import urllib.parse
 import urllib.request
-from urllib.error import HTTPError
 from dataclasses import dataclass, field
 from typing import Callable, Optional, Tuple
+from urllib.error import HTTPError, URLError
 
 from .credentials import FulcraCredentials, jwt_expiration
+from .exceptions import (
+    FulcraAPIError,
+    FulcraAuthError,
+    FulcraAuthUnavailable,
+    FulcraReauthRequired,
+    FulcraRequestError,
+    FulcraTimeoutError,
+)
 from .user_agent import default_user_agent
 
 # Seconds to wait for Auth0 before giving up on a request.
@@ -21,22 +30,49 @@ REFRESH_ATTEMPTS = 3
 REFRESH_RETRY_DELAY = 2.0
 
 
-class FulcraAuthError(Exception):
-    """The access token could not be refreshed."""
-
-
-class FulcraReauthRequired(FulcraAuthError):
-    """
-    Auth0 rejected the refresh token (revoked, expired, or reused), so the
-    user has to log in again.
-    """
-
-
-class FulcraAuthUnavailable(FulcraAuthError):
-    """
-    Auth0 couldn't be reached or failed (network error, timeout, 429, 5xx).
-    The credentials are probably still good; try again later.
-    """
+def _oidc_request(request: urllib.request.Request) -> bytes:
+    """Execute an OIDC request, translating transport errors to Fulcra exceptions."""
+    url = request.full_url
+    method = request.get_method()
+    try:
+        response = urllib.request.urlopen(request, timeout=TOKEN_REQUEST_TIMEOUT)
+        status = getattr(response, "status", None)
+        if isinstance(status, int) and status != 200:
+            body = response.read()
+            headers = getattr(response, "headers", None)
+            raise FulcraAPIError(
+                status_code=status,
+                reason=str(getattr(response, "reason", "") or ""),
+                body=body,
+                headers=dict(headers.items()) if headers is not None else None,
+                url=url,
+                method=method,
+            )
+        return response.read()
+    except HTTPError as exc:
+        try:
+            body = exc.read() if exc.fp is not None else b""
+        except Exception:
+            body = b""
+        headers = dict(exc.headers.items()) if exc.headers is not None else None
+        raise FulcraAPIError(
+            status_code=exc.code,
+            reason=str(exc.reason or ""),
+            body=body,
+            headers=headers,
+            url=getattr(exc, "url", None) or url,
+            method=method,
+        ) from exc
+    except TimeoutError as exc:
+        raise FulcraTimeoutError(str(exc), url=url, method=method) from exc
+    except URLError as exc:
+        if isinstance(exc.reason, TimeoutError):
+            raise FulcraTimeoutError(str(exc.reason), url=url, method=method) from exc
+        raise FulcraRequestError(
+            str(exc.reason or exc), url=url, method=method
+        ) from exc
+    except http.client.HTTPException as exc:
+        raise FulcraRequestError(str(exc), url=url, method=method) from exc
 
 
 @dataclass
@@ -82,23 +118,26 @@ class FulcraOIDCProvider:
                     {"device_code": device_code},
                 )
                 break
-            except HTTPError as e:
-                body = json.loads(e.fp.read())
+            except FulcraAPIError as e:
+                try:
+                    body = e.json()
+                except ValueError:
+                    body = {}
 
-                if e.status == 403 and body.get('error') == "authorization_pending":
+                if e.status_code == 403 and body.get("error") == "authorization_pending":
                     if datetime.datetime.now() > end_at:
                         raise Exception("Polling timeout")
 
                     time.sleep(poll_interval.total_seconds())
                     continue
 
-                if e.status == 403 and body.get('error') == "expired_token":
-                    raise Exception(body.get('error_description'))
+                if e.status_code == 403 and body.get("error") == "expired_token":
+                    raise Exception(body.get("error_description"))
 
-                if e.status == 403 and body.get('error') == 'access_denied':
+                if e.status_code == 403 and body.get("error") == "access_denied":
                     raise Exception("User cancelled request")
 
-                if e.status == 429:
+                if e.status_code == 429:
                     if datetime.datetime.now() > end_at:
                         raise Exception("Polling timeout")
 
@@ -161,14 +200,16 @@ class FulcraOIDCProvider:
             headers=headers,
             method="POST",
         )
-        response = urllib.request.urlopen(request, timeout=TOKEN_REQUEST_TIMEOUT)
-
-        if response.status != 200:
-            raise Exception(f"could not get device code: {response}")
-        bdata = response.read()
+        bdata = _oidc_request(request)
         data = json.loads(bdata)
 
-        r = (data["device_code"], data["verification_uri_complete"], data["user_code"], data['expires_in'], data['interval'])
+        r = (
+            data["device_code"],
+            data["verification_uri_complete"],
+            data["user_code"],
+            data["expires_in"],
+            data["interval"],
+        )
 
         return r
 
@@ -191,8 +232,7 @@ class FulcraOIDCProvider:
             headers=headers,
             method="POST",
         )
-        response = urllib.request.urlopen(request, timeout=TOKEN_REQUEST_TIMEOUT)
-        body = json.loads(response.read())
+        body = json.loads(_oidc_request(request))
 
         if "access_token" not in body:
             raise Exception("Got invalid response when requesting token")
@@ -231,12 +271,12 @@ class FulcraOIDCProvider:
         for attempt in range(REFRESH_ATTEMPTS):
             try:
                 return self.get_token("refresh_token", payload)
-            except HTTPError as exc:
-                if 400 <= exc.code < 500 and exc.code not in (408, 429):
+            except FulcraAPIError as exc:
+                if 400 <= exc.status_code < 500 and exc.status_code not in (408, 429):
                     raise FulcraReauthRequired(_token_error(exc)) from exc
                 error: Exception = exc
             except Exception as exc:
-                # URLError, timeouts, and malformed responses
+                # FulcraRequestError, timeouts, and malformed responses
                 error = exc
             if attempt + 1 < REFRESH_ATTEMPTS:
                 time.sleep(delay)
@@ -246,10 +286,10 @@ class FulcraOIDCProvider:
         ) from error
 
 
-def _token_error(exc: HTTPError) -> str:
+def _token_error(exc: FulcraAPIError) -> str:
     """The OAuth error from a failed /oauth/token response, e.g. "invalid_grant: ..." """
     try:
-        body = json.loads(exc.read())
+        body = exc.json()
         return ": ".join(
             str(part)
             for part in (body.get("error"), body.get("error_description"))
