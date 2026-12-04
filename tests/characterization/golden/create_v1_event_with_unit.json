@@ -1,0 +1,7 @@
+{
+  "raises": {
+    "message": "unit may only be set for the Metric base type.",
+    "type": "ValueError"
+  },
+  "requests": []
+}

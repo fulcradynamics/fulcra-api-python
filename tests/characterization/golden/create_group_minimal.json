@@ -1,0 +1,34 @@
+{
+  "requests": [
+    {
+      "body": {
+        "json": {
+          "agreement_markdown": null,
+          "description": "desc",
+          "detail_markdown": null,
+          "friendly_id": null,
+          "fulcra_data_types": [],
+          "group_url": null,
+          "header_image_url": null,
+          "is_public": false,
+          "preview_image_url": null,
+          "responsible_entity": "Me",
+          "time_end": null,
+          "time_start": null,
+          "title": "Audience",
+          "withdraw_markdown": null
+        }
+      },
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "content-type": "application/json",
+        "user-agent": "<client user agent>"
+      },
+      "method": "POST",
+      "url": "https://api.fulcradynamics.com/user/v1/group"
+    }
+  ],
+  "result": {
+    "group_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+  }
+}

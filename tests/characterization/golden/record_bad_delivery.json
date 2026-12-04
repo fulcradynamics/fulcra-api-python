@@ -1,0 +1,7 @@
+{
+  "raises": {
+    "message": "delivery must be 'batch' or 'immediate', not 'soon'",
+    "type": "ValueError"
+  },
+  "requests": []
+}

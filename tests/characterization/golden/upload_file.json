@@ -1,0 +1,39 @@
+{
+  "requests": [
+    {
+      "body": {
+        "json": {
+          "content_length": 10,
+          "content_type": "text/markdown",
+          "name": "role.md",
+          "path": "/team"
+        }
+      },
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "content-type": "application/json",
+        "user-agent": "<client user agent>"
+      },
+      "method": "POST",
+      "url": "https://api.fulcradynamics.com/input/v1/file_upload"
+    },
+    {
+      "body": {
+        "raw": "hi\u0000\nbinary"
+      },
+      "headers": {
+        "content-type": "text/markdown",
+        "user-agent": "<client user agent>"
+      },
+      "method": "POST",
+      "query": [
+        "sig=1"
+      ],
+      "url": "https://upload.example/x"
+    }
+  ],
+  "result": {
+    "id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+    "url": "https://upload.example/x?sig=1"
+  }
+}

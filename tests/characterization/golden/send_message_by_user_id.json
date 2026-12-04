@@ -1,0 +1,65 @@
+{
+  "requests": [
+    {
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "user-agent": "<client user agent>"
+      },
+      "method": "GET",
+      "url": "https://api.fulcradynamics.com/user/v1/datashare"
+    },
+    {
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "user-agent": "<client user agent>"
+      },
+      "method": "GET",
+      "url": "https://api.fulcradynamics.com/data/v1/catalog/Event/c0c0c0c0-0000-4000-8000-000000000001/v1/schema"
+    },
+    {
+      "body": {
+        "ends_with_newline": true,
+        "jsonl": [
+          {
+            "body": "hello",
+            "id": "7a7a7a7a-0000-4000-8000-000000000001",
+            "kind": "message",
+            "priority": "P2",
+            "sender": "me-agent",
+            "sources": [
+              "src"
+            ],
+            "topic": "launch"
+          }
+        ]
+      },
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "content-type": "application/x-jsonl",
+        "user-agent": "<client user agent>"
+      },
+      "method": "POST",
+      "query": [
+        "api_version=v1",
+        "delivery=immediate"
+      ],
+      "url": "https://api.fulcradynamics.com/ingest/v1/record/Event/c0c0c0c0-0000-4000-8000-000000000001"
+    }
+  ],
+  "result": {
+    "channel": "Event/c0c0c0c0-0000-4000-8000-000000000001",
+    "id": "7a7a7a7a-0000-4000-8000-000000000001",
+    "record": {
+      "body": "hello",
+      "id": "7a7a7a7a-0000-4000-8000-000000000001",
+      "kind": "message",
+      "priority": "P2",
+      "sender": "me-agent",
+      "sources": [
+        "src"
+      ],
+      "topic": "launch"
+    },
+    "upload_id": "up-1"
+  }
+}

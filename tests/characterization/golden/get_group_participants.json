@@ -1,0 +1,15 @@
+{
+  "requests": [
+    {
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "user-agent": "<client user agent>"
+      },
+      "method": "GET",
+      "url": "https://api.fulcradynamics.com/user/v1/group/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/participants"
+    }
+  ],
+  "result": [
+    "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+  ]
+}

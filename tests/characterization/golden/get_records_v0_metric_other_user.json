@@ -1,0 +1,22 @@
+{
+  "requests": [
+    {
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "user-agent": "<client user agent>"
+      },
+      "method": "GET",
+      "query": [
+        "start_time=2026-06-01 00:00:00+00:00",
+        "end_time=2026-06-02 00:00:00+00:00",
+        "metric=StepCount"
+      ],
+      "url": "https://api.fulcradynamics.com/data/v0/22222222-2222-4222-8222-222222222222/metric_samples"
+    }
+  ],
+  "result": [
+    {
+      "value": 1
+    }
+  ]
+}

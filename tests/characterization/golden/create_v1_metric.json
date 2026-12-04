@@ -1,0 +1,32 @@
+{
+  "requests": [
+    {
+      "body": {
+        "json": {
+          "description": "d",
+          "name": "Price",
+          "record_spec": {
+            "aggregation": "mean",
+            "scale": {
+              "min": 0
+            },
+            "unit": "USD",
+            "value_map": {
+              "1": "a"
+            }
+          }
+        }
+      },
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "content-type": "application/json",
+        "user-agent": "<client user agent>"
+      },
+      "method": "POST",
+      "url": "https://api.fulcradynamics.com/input/v1/data_type/Metric"
+    }
+  ],
+  "result": {
+    "id": "Metric/x"
+  }
+}
