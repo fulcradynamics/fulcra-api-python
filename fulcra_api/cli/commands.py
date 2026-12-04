@@ -137,7 +137,7 @@ def metric_time_series(
 
     """
     try:
-        data_type = fulcra_api.v1_catalog(metric)
+        data_type = fulcra_api.catalog.list(metric)
     except FulcraHTTPError as exc:
         if isinstance(exc, FulcraAPIError) and exc.status_code == 404:
             raise click.ClickException("Type not found")
@@ -839,7 +839,7 @@ def catalog(
     try:
         # If data_type, api_version, and user_id are specified, use the specific endpoint
         if data_type and api_version and user_id:
-            catalog_entry = fulcra_api.v1_catalog_data_type(
+            catalog_entry = fulcra_api.catalog.get(
                 data_type=data_type, api_version=api_version, fulcra_userid=user_id
             )
             response = [catalog_entry]
@@ -851,7 +851,7 @@ def catalog(
             else:
                 catalog_category = None
 
-            response = fulcra_api.v1_catalog(
+            response = fulcra_api.catalog.list(
                 data_type=data_type, category=catalog_category, fulcra_userid=user_id
             )
 
@@ -905,7 +905,7 @@ USER_INFO_HIDDEN_FIELDS = ("status", "tier", "service_status", "intercom_token")
 def user_info(fulcra_api: FulcraAPI):
     """Return user information object for authenticated user"""
     try:
-        resp = fulcra_api.get_user_info()
+        resp = fulcra_api.user.info()
     except FulcraHTTPError as exc:
         raise click.ClickException(error_message(exc)) from exc
 

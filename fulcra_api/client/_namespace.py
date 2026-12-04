@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import functools
 import inspect
+import re
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -41,6 +42,8 @@ from typing import (
     Generic,
     ParamSpec,
     TypeVar,
+    get_args,
+    get_origin,
     overload,
 )
 
@@ -110,11 +113,26 @@ class operation(Generic[_P, _T]):
         def run(*args: Any, **kwargs: Any) -> Any:
             return client._run(steps(obj, *args, **kwargs))
 
-        # What help() shows: the parameters after self.
+        # What help() shows: the parameters after self, and what the steps
+        # return (``Steps[T]`` shows as T; on the async client, awaited).
         signature = inspect.signature(steps)
         setattr(
             run,
             "__signature__",
-            signature.replace(parameters=list(signature.parameters.values())[1:]),
+            signature.replace(
+                parameters=list(signature.parameters.values())[1:],
+                return_annotation=_result(signature.return_annotation),
+            ),
         )
         return run
+
+
+def _result(annotation: Any) -> Any:
+    """The T of a ``Steps[T]`` return annotation (or its string)."""
+    if isinstance(annotation, str):
+        match = re.fullmatch(r"Steps\[(.*)\]", annotation.strip())
+        return match.group(1) if match else annotation
+    args = get_args(annotation)
+    return (
+        args[2] if get_origin(annotation) is not None and len(args) == 3 else annotation
+    )

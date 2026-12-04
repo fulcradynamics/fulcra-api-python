@@ -7,6 +7,7 @@ from typing import Any, Dict, List, Optional, Tuple, TypeVar, Union
 
 import httpx
 import jsonschema
+from typing_extensions import deprecated
 
 from ..exceptions import (
     FulcraAuthError,
@@ -107,10 +108,16 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
         self.oidc.check_form_response(response)
         return response
 
+    @deprecated(
+        "FulcraAPI.get_token() is deprecated; use FulcraAPI.authorize() instead."
+    )
     def get_token(
         self, device_code: str
     ) -> Tuple[Optional[str], Optional[datetime.datetime], Optional[str]]:
         """
+        Deprecated:
+            Use `FulcraAPI.authorize()` instead.
+
         Deprecated. Polls for an access token using a device code.
         Used by the device authorization flow.
         """
@@ -270,10 +277,16 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
         """
         return self.fulcra_api(f"/data/v1alpha1/{path}", query=params if params else {})
 
+    @deprecated(
+        "FulcraAPI.fulcra_v1_records() is deprecated; use FulcraAPI.records.query() instead."
+    )
     def fulcra_v1_records(
         self, query: str, fulcra_userid: Optional[str] = None
     ) -> bytes:
         """
+        Deprecated:
+            Use `FulcraAPI.records.query()` instead.
+
         Query v1 data-type records using a PromQL query.
 
         The data type, time window, and any filters are all expressed inside the
@@ -290,10 +303,16 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
         """
         return self.records.query(query, fulcra_userid)
 
+    @deprecated(
+        "FulcraAPI.metrics_catalog() is deprecated; use FulcraAPI.catalog.metrics() instead."
+    )
     def metrics_catalog(
         self,
     ) -> List[Dict]:
         """
+        Deprecated:
+            Use `FulcraAPI.catalog.metrics()` instead.
+
         Gets the list of time-series metrics that are available for this user.
         These metrics can be passed to the `metric_time_series` function.
 
@@ -310,16 +329,26 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
         """
         return self.catalog.metrics()
 
+    @deprecated(
+        "FulcraAPI.v1_catalog() is deprecated; use FulcraAPI.catalog.list() instead."
+    )
     def v1_catalog(
         self,
         data_type: str | None = None,
         category: str | None = None,
         fulcra_userid: str | None = None,
     ) -> List[Dict]:
+        """
+        Deprecated:
+            Use `FulcraAPI.catalog.list()` instead.
+        """
         return self.catalog.list(
             data_type=data_type, category=category, fulcra_userid=fulcra_userid
         )
 
+    @deprecated(
+        "FulcraAPI.v1_catalog_data_type() is deprecated; use FulcraAPI.catalog.get() instead."
+    )
     def v1_catalog_data_type(
         self,
         data_type: str,
@@ -327,6 +356,9 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
         fulcra_userid: str | None = None,
     ) -> Dict:
         """
+        Deprecated:
+            Use `FulcraAPI.catalog.get()` instead.
+
         Get catalog entry for a specific data type and API version, including schema.
 
         Requires a valid access token.
@@ -345,10 +377,16 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
         """
         return self.catalog.get(data_type, api_version, fulcra_userid)
 
+    @deprecated(
+        "FulcraAPI.v1_catalog_schema() is deprecated; use FulcraAPI.catalog.schema() instead."
+    )
     def v1_catalog_schema(
         self, data_type: str, api_version: str, fulcra_userid: str | None = None
     ) -> Dict:
         """
+        Deprecated:
+            Use `FulcraAPI.catalog.schema()` instead.
+
         Get the JSON schema for a specific data type and API version.
 
         Requires a valid access token.
@@ -370,6 +408,9 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
         """
         return self.catalog.schema(data_type, api_version, fulcra_userid)
 
+    @deprecated(
+        "FulcraAPI.resolve_data_type() is deprecated; use FulcraAPI.catalog.resolve() instead."
+    )
     def resolve_data_type(
         self,
         data_type: str,
@@ -377,6 +418,9 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
         fulcra_userid: str | None = None,
     ) -> List[Dict]:
         """
+        Deprecated:
+            Use `FulcraAPI.catalog.resolve()` instead.
+
         Resolve a data type to the matching catalog entries for a single user.
 
         Defaults to the authenticated user ID for disambiguation if fulcra_userid is not provided.
@@ -396,6 +440,9 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
         """
         return self.catalog.resolve(data_type, api_version, fulcra_userid)
 
+    @deprecated(
+        "FulcraAPI.create_datashare() is deprecated; use FulcraAPI.shares.create() instead."
+    )
     def create_datashare(
         self,
         datashare_name: str,
@@ -407,6 +454,9 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
         allowed_group_ids: Optional[List[str]] = None,
     ) -> dict:
         """
+        Deprecated:
+            Use `FulcraAPI.shares.create()` instead.
+
         Creates a new datashare to share your data with other users.
 
         A datashare can name individual users (`allowed_user_ids`), whole data
@@ -456,6 +506,9 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
             allowed_group_ids,
         )
 
+    @deprecated(
+        "FulcraAPI.update_datashare() is deprecated; use FulcraAPI.shares.update() instead."
+    )
     def update_datashare(
         self,
         datashare_id: str,
@@ -468,6 +521,9 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
         allowed_group_ids: Optional[List[str]] = UNSET,
     ) -> dict:
         """
+        Deprecated:
+            Use `FulcraAPI.shares.update()` instead.
+
         Updates the editable fields of a datashare that you created.
 
         Only the fields you pass are changed; everything else is left alone.
@@ -533,8 +589,14 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
             allowed_group_ids,
         )
 
+    @deprecated(
+        "FulcraAPI.get_datashares() is deprecated; use FulcraAPI.shares.list_outgoing() instead."
+    )
     def get_datashares(self) -> List[dict]:
         """
+        Deprecated:
+            Use `FulcraAPI.shares.list_outgoing()` instead.
+
         Retrieves all datashares created by the authenticated user.
 
         Returns a list of datashares that you have created to share your data
@@ -552,8 +614,14 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
         """
         return self.shares.list_outgoing()
 
+    @deprecated(
+        "FulcraAPI.get_datashare() is deprecated; use FulcraAPI.shares.get() instead."
+    )
     def get_datashare(self, datashare_id: str) -> dict:
         """
+        Deprecated:
+            Use `FulcraAPI.shares.get()` instead.
+
         Retrieves a single datashare that you created.
 
         Args:
@@ -571,8 +639,14 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
         """
         return self.shares.get(datashare_id)
 
+    @deprecated(
+        "FulcraAPI.delete_datashare() is deprecated; use FulcraAPI.shares.delete() instead."
+    )
     def delete_datashare(self, datashare_id: str):
         """
+        Deprecated:
+            Use `FulcraAPI.shares.delete()` instead.
+
         Deletes a datashare that you created, revoking every grant it confers.
 
         Args:
@@ -583,8 +657,14 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
         """
         self.shares.delete(datashare_id)
 
+    @deprecated(
+        "FulcraAPI.get_shared_datasets() is deprecated; use FulcraAPI.shares.list_incoming() instead."
+    )
     def get_shared_datasets(self) -> List[Dict]:
         """
+        Deprecated:
+            Use `FulcraAPI.shares.list_incoming()` instead.
+
         Retrieves the datasets that the authenticated user can read.
 
         There is one entry per grant, and `grant_type` says where each one
@@ -615,8 +695,14 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
         """
         return self.shares.list_incoming()
 
+    @deprecated(
+        "FulcraAPI.delete_dataset_permission() is deprecated; use FulcraAPI.shares.leave() instead."
+    )
     def delete_dataset_permission(self, grant_id: str):
         """
+        Deprecated:
+            Use `FulcraAPI.shares.leave()` instead.
+
         Gives up your access to a dataset that was shared with you.
 
         Which grants you may remove depends on the grant's `grant_type`, as
@@ -636,6 +722,9 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
         """
         self.shares.leave(grant_id)
 
+    @deprecated(
+        "FulcraAPI.list_shared_data_types() is deprecated; use FulcraAPI.shares.shared_data_types() instead."
+    )
     def list_shared_data_types(
         self,
         fulcra_userid: str,
@@ -643,6 +732,9 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
         end_time: str | datetime.datetime,
     ) -> dict:
         """
+        Deprecated:
+            Use `FulcraAPI.shares.shared_data_types()` instead.
+
         Summarizes what another user has shared with you over a time range.
 
         Use this before querying someone else's data, rather than discovering
@@ -688,8 +780,14 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
         """
         return self.shares.shared_data_types(fulcra_userid, start_time, end_time)
 
+    @deprecated(
+        "FulcraAPI.get_user_info() is deprecated; use FulcraAPI.user.info() instead."
+    )
     def get_user_info(self) -> Dict:
         """
+        Deprecated:
+            Use `FulcraAPI.user.info()` instead.
+
         Return information about the authenticated Fulcra User.
 
         Returns information about the authenticated Fulcra User, including their
@@ -706,14 +804,27 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
         """
         return self.user.info()
 
+    @deprecated(
+        "FulcraAPI.update_user_preferences() is deprecated; use FulcraAPI.user.update_preferences() instead."
+    )
     def update_user_preferences(self, prefs: Dict):
+        """
+        Deprecated:
+            Use `FulcraAPI.user.update_preferences()` instead.
+        """
         return self.user.update_preferences(prefs)
 
+    @deprecated(
+        "FulcraAPI.annotations_catalog() is deprecated; use FulcraAPI.catalog.annotations() instead."
+    )
     def annotations_catalog(
         self,
         fulcra_userid: Optional[str] = None,
     ) -> List[Dict]:
         """
+        Deprecated:
+            Use `FulcraAPI.catalog.annotations()` instead.
+
         Retrieves a list of all annotations the user has defined, whether or not
         there is any data in them.
 
@@ -733,8 +844,14 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
         """
         return self.catalog.annotations(fulcra_userid)
 
+    @deprecated(
+        "FulcraAPI.get_tag_by_name() is deprecated; use FulcraAPI.tags.get_by_name() instead."
+    )
     def get_tag_by_name(self, name: str) -> dict[str, str]:
         """
+        Deprecated:
+            Use `FulcraAPI.tags.get_by_name()` instead.
+
         Retrieves a user defined tag by name.
 
         Requires a valid access token.
@@ -745,8 +862,14 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
         """
         return self.tags.get_by_name(name)
 
+    @deprecated(
+        "FulcraAPI.get_tag_by_id() is deprecated; use FulcraAPI.tags.get_by_id() instead."
+    )
     def get_tag_by_id(self, tag_id: str) -> dict[str, str]:
         """
+        Deprecated:
+            Use `FulcraAPI.tags.get_by_id()` instead.
+
         Retrieves a user defined tag by ID.
 
         Requires a valid access token.
@@ -757,8 +880,14 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
         """
         return self.tags.get_by_id(tag_id)
 
+    @deprecated(
+        "FulcraAPI.create_tag() is deprecated; use FulcraAPI.tags.create() instead."
+    )
     def create_tag(self, tag_name: str) -> dict[str, str]:
         """
+        Deprecated:
+            Use `FulcraAPI.tags.create()` instead.
+
         Creates a user defined tag.
 
         Requires a valid access token.
@@ -769,8 +898,14 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
         """
         return self.tags.create(tag_name)
 
+    @deprecated(
+        "FulcraAPI.create_tags() is deprecated; use FulcraAPI.tags.create_many() instead."
+    )
     def create_tags(self, tag_names: list[str]) -> list[dict[str, str]]:
         """
+        Deprecated:
+            Use `FulcraAPI.tags.create_many()` instead.
+
         Creates a batch of user defined tags.
 
         If a tag already exist, the existing tag is returned.
@@ -783,14 +918,23 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
         """
         return self.tags.create_many(tag_names)
 
+    @deprecated(
+        "FulcraAPI.delete_tag() is deprecated; use FulcraAPI.tags.delete() instead."
+    )
     def delete_tag(self, tag_id: str):
         """
+        Deprecated:
+            Use `FulcraAPI.tags.delete()` instead.
+
         Soft-deletes a user-defined tag by ID.
 
         Requires a valid access token.
         """
         self.tags.delete(tag_id)
 
+    @deprecated(
+        "FulcraAPI.create_annotation() is deprecated; use FulcraAPI.data_types.create_annotation() instead."
+    )
     def create_annotation(
         self,
         annotation_type: str,
@@ -802,6 +946,10 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
         unit: Optional[str] = None,
         scale_labels: Optional[List[str]] = None,
     ) -> Dict:
+        """
+        Deprecated:
+            Use `FulcraAPI.data_types.create_annotation()` instead.
+        """
         return self.data_types.create_annotation(
             annotation_type,
             name,
@@ -813,32 +961,66 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
             scale_labels,
         )
 
+    @deprecated(
+        "FulcraAPI.delete_annotation() is deprecated; use FulcraAPI.data_types.delete_annotation() instead."
+    )
     def delete_annotation(self, annotation_id: str):
         """
+        Deprecated:
+            Use `FulcraAPI.data_types.delete_annotation()` instead.
+
         Soft-deletes a user-defined annotation by ID.
 
         Requires a valid access token.
         """
         self.data_types.delete_annotation(annotation_id)
 
+    @deprecated(
+        "FulcraAPI.restore_annotation() is deprecated; use FulcraAPI.data_types.restore_annotation() instead."
+    )
     def restore_annotation(self, annotation_id: str):
         """
+        Deprecated:
+            Use `FulcraAPI.data_types.restore_annotation()` instead.
+
         Restore a soft-deleted user-defined annotation by ID.
 
         Requires a valid access token.
         """
         return self.data_types.restore_annotation(annotation_id)
 
+    @deprecated(
+        "FulcraAPI.get_webhooks() is deprecated; use FulcraAPI.webhooks.list() instead."
+    )
     def get_webhooks(self) -> list[dict]:
-        """List the authenticated user's webhook subscriptions (without secrets)."""
+        """
+        List the authenticated user's webhook subscriptions (without secrets).
+
+        Deprecated:
+            Use `FulcraAPI.webhooks.list()` instead.
+        """
         return self.webhooks.list()
 
+    @deprecated(
+        "FulcraAPI.get_webhook_events() is deprecated; use FulcraAPI.webhooks.events() instead."
+    )
     def get_webhook_events(self) -> list[dict]:
-        """List subscribable events and JSON Schemas for their filter arguments."""
+        """
+        List subscribable events and JSON Schemas for their filter arguments.
+
+        Deprecated:
+            Use `FulcraAPI.webhooks.events()` instead.
+        """
         return self.webhooks.events()
 
+    @deprecated(
+        "FulcraAPI.create_webhook() is deprecated; use FulcraAPI.webhooks.create() instead."
+    )
     def create_webhook(self, body: dict) -> dict:
         """Create or refresh a subscription, returning its effective signing secret.
+
+        Deprecated:
+            Use `FulcraAPI.webhooks.create()` instead.
 
         The body contains url, event, and optional arguments, delivery_format,
         expires_at, and secret. If secret is omitted, generate one securely.
@@ -847,24 +1029,44 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
         """
         return self.webhooks.create(body)
 
+    @deprecated(
+        "FulcraAPI.update_webhook() is deprecated; use FulcraAPI.webhooks.update() instead."
+    )
     def update_webhook(self, webhook_id: str, body: dict) -> dict:
         """Update secret, delivery_format, or expires_at; omitted fields stay unchanged.
+
+        Deprecated:
+            Use `FulcraAPI.webhooks.update()` instead.
 
         An explicit expires_at=None removes expiry. The returned subscription
         does not include the secret.
         """
         return self.webhooks.update(webhook_id, body)
 
+    @deprecated(
+        "FulcraAPI.rotate_webhook_secret() is deprecated; use FulcraAPI.webhooks.rotate_secret() instead."
+    )
     def rotate_webhook_secret(self, webhook_id: str) -> dict:
         """Generate and set a signing secret, returning it with the subscription.
+
+        Deprecated:
+            Use `FulcraAPI.webhooks.rotate_secret()` instead.
 
         Update the receiving endpoint to use the returned secret for signature
         verification. All other subscription fields are left unchanged.
         """
         return self.webhooks.rotate_secret(webhook_id)
 
+    @deprecated(
+        "FulcraAPI.delete_webhook() is deprecated; use FulcraAPI.webhooks.delete() instead."
+    )
     def delete_webhook(self, webhook_id: str) -> None:
-        """Permanently delete a webhook subscription."""
+        """
+        Permanently delete a webhook subscription.
+
+        Deprecated:
+            Use `FulcraAPI.webhooks.delete()` instead.
+        """
         self.webhooks.delete(webhook_id)
 
     def create_data_type(self, base_type: str, body: dict) -> dict:
@@ -884,8 +1086,14 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
         """
         return self._run(self.data_types._post_v1(base_type, body))
 
+    @deprecated(
+        "FulcraAPI.update_data_type() is deprecated; use FulcraAPI.data_types.update() instead."
+    )
     def update_data_type(self, base_type: str, data_type_id: str, body: dict) -> dict:
         """
+        Deprecated:
+            Use `FulcraAPI.data_types.update()` instead.
+
         Update a v1 custom data type.
 
         Used to change metadata and to archive/restore a type via the
@@ -902,6 +1110,9 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
         """
         return self.data_types.update(base_type, data_type_id, body)
 
+    @deprecated(
+        "FulcraAPI.record_data_type() is deprecated; use FulcraAPI.records.upload() instead."
+    )
     def record_data_type(
         self,
         data_type: str,
@@ -911,6 +1122,9 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
         delivery: str | None = None,
     ) -> dict:
         """
+        Deprecated:
+            Use `FulcraAPI.records.upload()` instead.
+
         Record data for a Fulcra data type.
 
         Requires a valid access token.
@@ -942,6 +1156,9 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
         """
         return self.records.upload(data_type, records, api_version, delivery=delivery)
 
+    @deprecated(
+        "FulcraAPI.validate_records() is deprecated; use FulcraAPI.records.validate() instead."
+    )
     def validate_records(
         self,
         data_type: str,
@@ -951,6 +1168,9 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
         allow_unknown_fields: bool = False,
     ) -> list[tuple[int, str, jsonschema.ValidationError]]:
         """
+        Deprecated:
+            Use `FulcraAPI.records.validate()` instead.
+
         Validate records against the schema for a Fulcra data type.
 
         Beyond the schema itself, this checks what would otherwise be lost after
@@ -992,6 +1212,9 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
             data_type, records, api_version, allow_unknown_fields=allow_unknown_fields
         )
 
+    @deprecated(
+        "FulcraAPI.list_files() is deprecated; use FulcraAPI.files.list() instead."
+    )
     def list_files(
         self,
         path: str = "/",
@@ -999,13 +1222,27 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
         fulcra_userid: str | None = None,
         base_name: str | None = None,
     ) -> dict:
+        """
+        Deprecated:
+            Use `FulcraAPI.files.list()` instead.
+        """
         return self.files.list(path, state, fulcra_userid, base_name)
 
+    @deprecated(
+        "FulcraAPI.get_file_by_version() is deprecated; use FulcraAPI.files.get_version() instead."
+    )
     def get_file_by_version(
         self, version_id: str, fulcra_userid: str | None = None
     ) -> dict:
+        """
+        Deprecated:
+            Use `FulcraAPI.files.get_version()` instead.
+        """
         return self.files.get_version(version_id, fulcra_userid)
 
+    @deprecated(
+        "FulcraAPI.resolve_filepath() is deprecated; use FulcraAPI.files.resolve() instead."
+    )
     def resolve_filepath(
         self,
         filepath: str,
@@ -1013,30 +1250,70 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
         fulcra_userid: str | None = None,
         include_deleted: bool = False,
     ) -> list[dict]:
-        """Take a fully qualified file path and resolve it to the resource definition"""
+        """
+        Take a fully qualified file path and resolve it to the resource definition
+
+        Deprecated:
+            Use `FulcraAPI.files.resolve()` instead.
+        """
         return self.files.resolve(
             filepath, all_versions, fulcra_userid, include_deleted
         )
 
+    @deprecated(
+        "FulcraAPI.upload_file() is deprecated; use FulcraAPI.files.upload() instead."
+    )
     def upload_file(
         self, data: io.BufferedReader, file_type: str, file_size: int, filepath: str
     ) -> dict:
+        """
+        Deprecated:
+            Use `FulcraAPI.files.upload()` instead.
+        """
         return self.files.upload(data, file_type, file_size, filepath)
 
+    @deprecated(
+        "FulcraAPI.download_file() is deprecated; use FulcraAPI.files.download() instead."
+    )
     def download_file(
         self, file_id: str, fulcra_userid: str | None = None
     ) -> httpx.Response:
-        """download a file and return the file object"""
+        """
+        download a file and return the file object
+
+        Deprecated:
+            Use `FulcraAPI.files.download()` instead.
+        """
         return self.files.download(file_id, fulcra_userid)
 
+    @deprecated(
+        "FulcraAPI.delete_file() is deprecated; use FulcraAPI.files.delete() instead."
+    )
     def delete_file(self, file_id: str):
+        """
+        Deprecated:
+            Use `FulcraAPI.files.delete()` instead.
+        """
         self.files.delete(file_id)
 
+    @deprecated(
+        "FulcraAPI.restore_file() is deprecated; use FulcraAPI.files.restore() instead."
+    )
     def restore_file(self, file_id: str):
+        """
+        Deprecated:
+            Use `FulcraAPI.files.restore()` instead.
+        """
         return self.files.restore(file_id)
 
+    @deprecated(
+        "FulcraAPI.get_groups() is deprecated; use FulcraAPI.groups.list() instead."
+    )
     def get_groups(self, subscribed_only: bool = False) -> List[dict]:
         """
+        Deprecated:
+            Use `FulcraAPI.groups.list()` instead.
+
         Retrieves a list of data groups.
 
         By default, returns all public groups plus every group you own,
@@ -1058,8 +1335,14 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
         """
         return self.groups.list(subscribed_only)
 
+    @deprecated(
+        "FulcraAPI.get_group() is deprecated; use FulcraAPI.groups.get() instead."
+    )
     def get_group(self, group_id: str) -> dict:
         """
+        Deprecated:
+            Use `FulcraAPI.groups.get()` instead.
+
         Retrieves the description of a single data group.
 
         Args:
@@ -1070,6 +1353,9 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
         """
         return self.groups.get(group_id)
 
+    @deprecated(
+        "FulcraAPI.create_group() is deprecated; use FulcraAPI.groups.create() instead."
+    )
     def create_group(
         self,
         title: str,
@@ -1088,6 +1374,9 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
         friendly_id: Optional[str] = None,
     ) -> dict:
         """
+        Deprecated:
+            Use `FulcraAPI.groups.create()` instead.
+
         Creates a new data group that other Fulcra users can join.
 
         When a participant joins the group, they share read-only access to
@@ -1163,6 +1452,9 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
             friendly_id=friendly_id,
         )
 
+    @deprecated(
+        "FulcraAPI.update_group() is deprecated; use FulcraAPI.groups.update() instead."
+    )
     def update_group(
         self,
         group_id: str,
@@ -1172,6 +1464,9 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
         view_description: Optional[dict] = UNSET,
     ) -> dict:
         """
+        Deprecated:
+            Use `FulcraAPI.groups.update()` instead.
+
         Updates the editable fields of a group that you own.
 
         Only the fields listed here can be changed after creation; all other
@@ -1215,8 +1510,14 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
             group_id, description, header_image_url, preview_image_url, view_description
         )
 
+    @deprecated(
+        "FulcraAPI.delete_group() is deprecated; use FulcraAPI.groups.delete() instead."
+    )
     def delete_group(self, group_id: str):
         """
+        Deprecated:
+            Use `FulcraAPI.groups.delete()` instead.
+
         Deletes a group that you own.
 
         Args:
@@ -1224,8 +1525,14 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
         """
         self.groups.delete(group_id)
 
+    @deprecated(
+        "FulcraAPI.join_group() is deprecated; use FulcraAPI.groups.join() instead."
+    )
     def join_group(self, group_id: str) -> dict:
         """
+        Deprecated:
+            Use `FulcraAPI.groups.join()` instead.
+
         Joins a data group as a participant.
 
         Joining shares read-only access to your data (limited to the group's
@@ -1242,8 +1549,14 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
         """
         return self.groups.join(group_id)
 
+    @deprecated(
+        "FulcraAPI.leave_group() is deprecated; use FulcraAPI.groups.leave() instead."
+    )
     def leave_group(self, group_id: str):
         """
+        Deprecated:
+            Use `FulcraAPI.groups.leave()` instead.
+
         Leaves a data group, revoking the owner's access to your data.
 
         Args:
@@ -1251,8 +1564,14 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
         """
         self.groups.leave(group_id)
 
+    @deprecated(
+        "FulcraAPI.get_group_participants() is deprecated; use FulcraAPI.groups.participants() instead."
+    )
     def get_group_participants(self, group_id: str) -> List[str]:
         """
+        Deprecated:
+            Use `FulcraAPI.groups.participants()` instead.
+
         Retrieves the participant IDs of a group that you own.
 
         Participant IDs are anonymized UUIDs that are only meaningful within
@@ -1266,10 +1585,16 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
         """
         return self.groups.participants(group_id)
 
+    @deprecated(
+        "FulcraAPI.get_group_participant_metadata() is deprecated; use FulcraAPI.groups.get_metadata() instead."
+    )
     def get_group_participant_metadata(
         self, group_id: str, participant_id: str
     ) -> dict:
         """
+        Deprecated:
+            Use `FulcraAPI.groups.get_metadata()` instead.
+
         Retrieves the metadata object for a participant in a group you own.
 
         Args:
@@ -1281,10 +1606,16 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
         """
         return self.groups.get_metadata(group_id, participant_id)
 
+    @deprecated(
+        "FulcraAPI.set_group_participant_metadata() is deprecated; use FulcraAPI.groups.set_metadata() instead."
+    )
     def set_group_participant_metadata(
         self, group_id: str, participant_id: str, metadata: dict
     ):
         """
+        Deprecated:
+            Use `FulcraAPI.groups.set_metadata()` instead.
+
         Replaces the metadata object for a participant in a group you own.
 
         This overwrites the participant's entire metadata object; to modify
@@ -1297,10 +1628,16 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
         """
         self.groups.set_metadata(group_id, participant_id, metadata)
 
+    @deprecated(
+        "FulcraAPI.update_group_participant_metadata() is deprecated; use FulcraAPI.groups.update_metadata() instead."
+    )
     def update_group_participant_metadata(
         self, group_id: str, participant_id: str, values: dict
     ):
         """
+        Deprecated:
+            Use `FulcraAPI.groups.update_metadata()` instead.
+
         Updates some values on a participant's metadata in a group you own.
 
         The given values are merged into the participant's existing metadata
@@ -1314,8 +1651,14 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
         """
         self.groups.update_metadata(group_id, participant_id, values)
 
+    @deprecated(
+        "FulcraAPI.get_group_jwks() is deprecated; use FulcraAPI.groups.jwks() instead."
+    )
     def get_group_jwks(self) -> dict:
         """
+        Deprecated:
+            Use `FulcraAPI.groups.jwks()` instead.
+
         Retrieves the group public keys as a JWKS.
 
         Group webapps can use these keys to validate the participant JWTs

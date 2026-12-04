@@ -333,14 +333,14 @@ def run_share_update(args, current_share=None) -> dict:
     }
     captured: dict = {}
 
-    client.get_datashares = lambda: [share]
-    client.get_datashare = lambda _id: share
+    client.shares.list_outgoing = lambda: [share]
+    client.shares.get = lambda _id: share
 
     def fake_update(**kwargs):
         captured.update(kwargs)
         return {}
 
-    client.update_datashare = fake_update
+    client.shares.update = fake_update
 
     result = CliRunner().invoke(update, [SHARE_ID, "--no-validate", *args], obj=client)
     if result.exit_code != 0:
