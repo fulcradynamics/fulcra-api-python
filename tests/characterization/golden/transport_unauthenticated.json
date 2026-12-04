@@ -1,0 +1,14 @@
+{
+  "requests": [
+    {
+      "headers": {
+        "user-agent": "<client user agent>"
+      },
+      "method": "GET",
+      "url": "https://api.fulcradynamics.com/public"
+    }
+  ],
+  "result": {
+    "repr": "b'ok'"
+  }
+}
