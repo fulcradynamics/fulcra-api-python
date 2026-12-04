@@ -1,0 +1,31 @@
+{
+  "requests": [
+    {
+      "body": {
+        "json": {
+          "annotation_type": "duration",
+          "description": "naps",
+          "measurement_spec": {
+            "measurement_type": "duration",
+            "metric_kind": "sum",
+            "unit": null,
+            "value_type": "duration"
+          },
+          "name": "Nap",
+          "spec": null,
+          "tags": []
+        }
+      },
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "content-type": "application/json",
+        "user-agent": "<client user agent>"
+      },
+      "method": "POST",
+      "url": "https://api.fulcradynamics.com/user/v1alpha1/annotation"
+    }
+  ],
+  "result": {
+    "id": "ann-1"
+  }
+}

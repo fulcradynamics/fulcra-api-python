@@ -1,0 +1,7 @@
+{
+  "raises": {
+    "message": "No records to record.",
+    "type": "ValueError"
+  },
+  "requests": []
+}

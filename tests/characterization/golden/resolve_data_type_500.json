@@ -1,0 +1,20 @@
+{
+  "raises": {
+    "message": "HTTP 500: Internal Server Error",
+    "status_code": 500,
+    "type": "FulcraAPIError"
+  },
+  "requests": [
+    {
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "user-agent": "<client user agent>"
+      },
+      "method": "GET",
+      "query": [
+        "data_type=HeartRate"
+      ],
+      "url": "https://api.fulcradynamics.com/data/v1/catalog"
+    }
+  ]
+}

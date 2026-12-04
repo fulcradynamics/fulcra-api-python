@@ -1,0 +1,25 @@
+{
+  "requests": [
+    {
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "user-agent": "<client user agent>"
+      },
+      "method": "GET",
+      "query": [
+        "data_type=HeartRate"
+      ],
+      "url": "https://api.fulcradynamics.com/data/v1/catalog"
+    }
+  ],
+  "result": [
+    {
+      "api_version": "v1",
+      "fulcra_userid": "11111111-1111-4111-8111-111111111111",
+      "id": "HeartRate",
+      "record_spec": {
+        "type": "event"
+      }
+    }
+  ]
+}

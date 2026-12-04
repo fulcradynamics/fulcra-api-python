@@ -1,0 +1,7 @@
+{
+  "raises": {
+    "message": "Could not derive API endpoint for data type 'Thing'",
+    "type": "ValueError"
+  },
+  "requests": []
+}

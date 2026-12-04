@@ -1,0 +1,28 @@
+{
+  "requests": [
+    {
+      "body": {
+        "ends_with_newline": true,
+        "jsonl": [
+          {
+            "repo": "a"
+          }
+        ]
+      },
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "content-type": "application/x-jsonl",
+        "user-agent": "<client user agent>"
+      },
+      "method": "POST",
+      "query": [
+        "api_version=v1",
+        "delivery=immediate"
+      ],
+      "url": "https://api.fulcradynamics.com/ingest/v1/record/Event/eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
+    }
+  ],
+  "result": {
+    "upload_id": "up-1"
+  }
+}

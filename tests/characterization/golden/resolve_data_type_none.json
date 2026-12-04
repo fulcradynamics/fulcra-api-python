@@ -1,0 +1,19 @@
+{
+  "raises": {
+    "message": "Type not found for data type Nope",
+    "type": "ValueError"
+  },
+  "requests": [
+    {
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "user-agent": "<client user agent>"
+      },
+      "method": "GET",
+      "query": [
+        "data_type=Nope"
+      ],
+      "url": "https://api.fulcradynamics.com/data/v1/catalog"
+    }
+  ]
+}

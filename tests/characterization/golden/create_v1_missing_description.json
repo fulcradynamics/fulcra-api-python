@@ -1,0 +1,7 @@
+{
+  "raises": {
+    "message": "A description is required (use -d/--description).",
+    "type": "ValueError"
+  },
+  "requests": []
+}

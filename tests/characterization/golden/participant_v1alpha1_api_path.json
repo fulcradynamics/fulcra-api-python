@@ -1,0 +1,20 @@
+{
+  "requests": [
+    {
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "user-agent": "<client user agent>"
+      },
+      "method": "GET",
+      "query": [
+        "start_time=2026-06-01T00:00:00Z",
+        "pool_id=aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "participant_id=bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+      ],
+      "url": "https://api.fulcradynamics.com/data/v1alpha1/metric/HeartRate"
+    }
+  ],
+  "result": {
+    "repr": "b'[{\"time\": \"2026-06-01T00:00:00Z\", \"value\": 1}]'"
+  }
+}

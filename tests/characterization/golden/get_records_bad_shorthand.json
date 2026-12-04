@@ -1,0 +1,7 @@
+{
+  "raises": {
+    "message": "Custom data type 'Event/not-a-uuid' must be written <Base Type>/<UUID>",
+    "type": "ValueError"
+  },
+  "requests": []
+}

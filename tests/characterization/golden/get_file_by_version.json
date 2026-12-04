@@ -1,0 +1,18 @@
+{
+  "requests": [
+    {
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "user-agent": "<client user agent>"
+      },
+      "method": "GET",
+      "query": [
+        "fulcra_userid=22222222-2222-4222-8222-222222222222"
+      ],
+      "url": "https://api.fulcradynamics.com/input/v1/file_upload/v1"
+    }
+  ],
+  "result": {
+    "id": "v1"
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "requests": [
+    {
+      "body": {
+        "json": {
+          "annotation_type": "scale",
+          "description": "d",
+          "measurement_spec": {
+            "measurement_type": "scale",
+            "scale": {
+              "max_allowed": 5,
+              "min_allowed": 1,
+              "value": null
+            },
+            "unit": null,
+            "value_type": "integer"
+          },
+          "name": "Mood",
+          "spec": {
+            "scale": {
+              "label_mapping": {
+                "mapping_type": "string",
+                "string": {
+                  "mapping": {
+                    "1": "1",
+                    "2": "2",
+                    "3": "3",
+                    "4": "4",
+                    "5": "5"
+                  }
+                }
+              }
+            }
+          },
+          "tags": []
+        }
+      },
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "content-type": "application/json",
+        "user-agent": "<client user agent>"
+      },
+      "method": "POST",
+      "url": "https://api.fulcradynamics.com/user/v1alpha1/annotation"
+    }
+  ],
+  "result": {
+    "id": "ann-1"
+  }
+}

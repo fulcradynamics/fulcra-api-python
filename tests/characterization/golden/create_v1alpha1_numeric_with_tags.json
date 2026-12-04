@@ -1,0 +1,57 @@
+{
+  "requests": [
+    {
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "user-agent": "<client user agent>"
+      },
+      "method": "GET",
+      "url": "https://api.fulcradynamics.com/user/v1alpha1/tag"
+    },
+    {
+      "body": {
+        "json": {
+          "name": "health"
+        }
+      },
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "content-type": "application/json",
+        "user-agent": "<client user agent>"
+      },
+      "method": "POST",
+      "url": "https://api.fulcradynamics.com/user/v1alpha1/tag"
+    },
+    {
+      "body": {
+        "json": {
+          "annotation_type": "numeric",
+          "description": "d",
+          "measurement_spec": {
+            "custom": {
+              "value": 1.5
+            },
+            "measurement_type": "custom",
+            "metric_kind": "mean",
+            "unit": "kg"
+          },
+          "name": "Weight",
+          "spec": null,
+          "tags": [
+            "t1"
+          ]
+        }
+      },
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "content-type": "application/json",
+        "user-agent": "<client user agent>"
+      },
+      "method": "POST",
+      "url": "https://api.fulcradynamics.com/user/v1alpha1/annotation"
+    }
+  ],
+  "result": {
+    "id": "ann-1"
+  }
+}

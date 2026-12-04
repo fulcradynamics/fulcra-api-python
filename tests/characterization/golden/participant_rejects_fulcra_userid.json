@@ -1,0 +1,7 @@
+{
+  "raises": {
+    "message": "fulcra_userid cannot be specified when accessing group participant data",
+    "type": "ValueError"
+  },
+  "requests": []
+}

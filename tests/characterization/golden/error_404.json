@@ -1,0 +1,17 @@
+{
+  "raises": {
+    "message": "HTTP 404: not found",
+    "status_code": 404,
+    "type": "FulcraAPIError"
+  },
+  "requests": [
+    {
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "user-agent": "<client user agent>"
+      },
+      "method": "GET",
+      "url": "https://api.fulcradynamics.com/user/v1/group/missing"
+    }
+  ]
+}

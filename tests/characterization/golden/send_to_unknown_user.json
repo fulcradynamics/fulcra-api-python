@@ -1,0 +1,16 @@
+{
+  "raises": {
+    "message": "None of your channels is shared with 33333333-3333-4333-8333-333333333333 through a 'connect-our-agents: ...' share. Create a channel and share it with them first.",
+    "type": "ValueError"
+  },
+  "requests": [
+    {
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "user-agent": "<client user agent>"
+      },
+      "method": "GET",
+      "url": "https://api.fulcradynamics.com/user/v1/datashare"
+    }
+  ]
+}
