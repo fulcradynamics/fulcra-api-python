@@ -12,6 +12,7 @@ from click.testing import CliRunner
 from fulcra_api import connections
 from fulcra_api.cli.connection import connection
 from fulcra_api.core import FulcraAPI
+from fulcra_api.data_type_management import V1_BASE_FIELDS
 
 from .conftest import offline_client
 
@@ -79,38 +80,50 @@ class FakeFulcra(FulcraAPI):
             MY_CHANNEL: [{"id": MY_MESSAGE, "kind": "message", "body": "hi"}],
         }
         self.unreadable = set()
-        self.validation_errors = []
+        # A channel's schema, as the server serves it: its own fields, and
+        # the fields every v1 event has.
+        self.schema = {
+            **connections.CHANNEL_FIELDS,
+            "type": "object",
+            "properties": {
+                **{f: {} for f in V1_BASE_FIELDS["Event"]},
+                **connections.CHANNEL_FIELDS["properties"],
+            },
+        }
         self.sent = []
         self.deliveries = []
 
     def get_fulcra_userid(self):
         return ME
 
-    def get_datashares(self):
-        return self.outgoing_shares
-
-    def get_shared_datasets(self):
-        return [
-            {"grant_type": "self", "sharing_fulcra_userid": ME}
-        ] + self.incoming_grants
-
     def _serve(self, request: httpx.Request) -> httpx.Response:
-        """Reading a channel: the v1 records endpoint."""
-        assert request.url.path == "/data/v1/records", request.url
-        [channel] = [c for c in self.channels if c in request.url.params["q"]]
-        if channel in self.unreadable:
-            return httpx.Response(403)
-        return httpx.Response(
-            200, text="\n".join(json.dumps(r) for r in self.channels[channel])
-        )
-
-    def validate_records(self, data_type, records, api_version="v1alpha1", **kwargs):
-        return self.validation_errors
-
-    def record_data_type(self, data_type, records, api_version, delivery=None):
-        self.sent.append((data_type, records, api_version))
-        self.deliveries.append(delivery)
-        return {"upload_id": "upload-1"}
+        """The API, as far as sending a message reaches it: shares both ways,
+        reading a channel, its schema, and recording on it."""
+        path = request.url.path
+        if path == "/user/v1/datashare":
+            return httpx.Response(200, json=self.outgoing_shares)
+        if path == "/user/v1/dataset":
+            return httpx.Response(
+                200,
+                json=[{"grant_type": "self", "sharing_fulcra_userid": ME}]
+                + self.incoming_grants,
+            )
+        if path == "/data/v1/records":
+            [channel] = [c for c in self.channels if c in request.url.params["q"]]
+            if channel in self.unreadable:
+                return httpx.Response(403)
+            return httpx.Response(
+                200, text="\n".join(json.dumps(r) for r in self.channels[channel])
+            )
+        if path.endswith("/v1/schema"):
+            return httpx.Response(200, json=self.schema)
+        if path.startswith("/ingest/v1/record/"):
+            records = [json.loads(line) for line in request.content.splitlines()]
+            data_type = path.removeprefix("/ingest/v1/record/")
+            self.sent.append((data_type, records, request.url.params["api_version"]))
+            self.deliveries.append(request.url.params.get("delivery"))
+            return httpx.Response(200, json={"upload_id": "upload-1"})
+        raise AssertionError(f"unexpected request: {request.method} {request.url}")
 
 
 # resolve_connection
@@ -343,25 +356,22 @@ def test_answering_with_no_channel_from_them_is_refused():
 
 def test_a_type_without_the_channel_fields_is_refused():
     fulcra = FakeFulcra()
-    error = jsonschema.ValidationError(
-        "Additional properties are not allowed ('sender' was unexpected)",
-        validator="additionalProperties",
-        instance={"sender": "a"},
-        schema={"properties": {"note": {}}, "additionalProperties": False},
-    )
-    fulcra.validation_errors = [(0, error.message, error)]
+    fulcra.schema = {
+        "type": "object",
+        "properties": {
+            **{f: {} for f in V1_BASE_FIELDS["Event"]},
+            "note": {"type": "string"},
+        },
+    }
     with pytest.raises(ValueError, match="isn't a connect-our-agents channel"):
         connections.send_agent_message(fulcra, BOB, sender="a", body="b")
     assert fulcra.sent == []
 
 
 def test_a_bad_message_is_refused_before_any_request():
-    class NoRequests:
-        def __getattr__(self, name):
-            raise AssertionError(f"{name} called")
-
+    no_requests = offline_client()  # fails the test on any request
     with pytest.raises(ValueError, match="The message is empty"):
-        connections.send_agent_message(NoRequests(), BOB, sender="a", body="")
+        connections.send_agent_message(no_requests, BOB, sender="a", body="")
 
 
 # fulcra connection send

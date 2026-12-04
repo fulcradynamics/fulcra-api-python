@@ -29,6 +29,7 @@ from ._common import (
     REFRESH_LEEWAY,
     UPLOAD_TIMEOUT,
 )
+from ._connections import Connections
 from ._data_types import DataTypes
 from ._files import Files
 from ._groups import Groups
@@ -320,6 +321,11 @@ class FulcraAPIBase(abc.ABC):
     def catalog(self) -> Catalog[Self]:
         """The data types the user can query or record, and their schemas."""
         return Catalog(self)
+
+    @property
+    def connections(self) -> Connections[Self]:
+        """Messages to the agents of people you're connected with."""
+        return Connections(self)
 
     @property
     def data_types(self) -> DataTypes[Self]:
