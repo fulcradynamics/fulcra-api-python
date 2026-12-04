@@ -1,0 +1,43 @@
+{
+  "requests": [
+    {
+      "body": {
+        "form": [
+          [
+            "client_id",
+            "test-client-id"
+          ],
+          [
+            "grant_type",
+            "refresh_token"
+          ],
+          [
+            "refresh_token",
+            "refresh-1"
+          ],
+          [
+            "scope",
+            "openid offline_access"
+          ]
+        ]
+      },
+      "headers": {
+        "content-type": "application/x-www-form-urlencoded",
+        "user-agent": "<client user agent>"
+      },
+      "method": "POST",
+      "url": "https://fulcra.us.auth0.com/oauth/token"
+    },
+    {
+      "headers": {
+        "authorization": "Bearer eyJhbGciOiAibm9uZSJ9.eyJleHAiOiA0MTAyNDQ0ODAwLCAiZnVsY3JhZHluYW1pY3MuY29tL3VzZXJpZCI6ICIxMTExMTExMS0xMTExLTQxMTEtODExMS0xMTExMTExMTExMTEiLCAidiI6IDJ9.sig",
+        "user-agent": "<client user agent>"
+      },
+      "method": "GET",
+      "url": "https://api.fulcradynamics.com/p"
+    }
+  ],
+  "result": {
+    "repr": "b'ok'"
+  }
+}
