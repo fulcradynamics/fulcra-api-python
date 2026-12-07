@@ -27,7 +27,7 @@ FULL_RESPONSE = {
 
 def test_user_info_leaves_out_account_and_subscription_fields():
     client = offline_client()
-    client.get_user_info = lambda: dict(FULL_RESPONSE)
+    client.user.info = lambda: dict(FULL_RESPONSE)
 
     result = CliRunner().invoke(user_info, [], obj=client)
 
@@ -41,7 +41,7 @@ def test_user_info_leaves_out_account_and_subscription_fields():
 
 def test_user_info_keeps_fields_it_does_not_know_about():
     client = offline_client()
-    client.get_user_info = lambda: {"userid": "me", "preferences": {}, "new_field": 1}
+    client.user.info = lambda: {"userid": "me", "preferences": {}, "new_field": 1}
 
     result = CliRunner().invoke(user_info, [], obj=client)
 

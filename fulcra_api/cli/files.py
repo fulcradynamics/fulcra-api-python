@@ -47,7 +47,7 @@ def file_list(fulcra_api: FulcraAPI, path: str, user_id: str | None):
     path = make_filepath(path)
 
     try:
-        results = fulcra_api.list_files(path, fulcra_userid=user_id)
+        results = fulcra_api.files.list(path, fulcra_userid=user_id)
     except FulcraHTTPError as exc:
         raise click.ClickException(f"Failed to list files: {error_message(exc)}") from exc
 
@@ -90,7 +90,7 @@ def file_stat(fulcra_api: FulcraAPI, path: str, user_id: str | None):
     all_versions = user_id is None
 
     try:
-        f = fulcra_api.resolve_filepath(
+        f = fulcra_api.files.resolve(
             path,
             all_versions=all_versions,
             fulcra_userid=user_id,
@@ -147,8 +147,8 @@ def file_download(
     remote_file = make_filepath(remote_file)
 
     try:
-        f = fulcra_api.resolve_filepath(remote_file, fulcra_userid=user_id)
-        resp = fulcra_api.download_file(f[0].get("id"), fulcra_userid=user_id)
+        f = fulcra_api.files.resolve(remote_file, fulcra_userid=user_id)
+        resp = fulcra_api.files.download(f[0].get("id"), fulcra_userid=user_id)
     except FulcraHTTPError as exc:
         raise click.ClickException(f"Failed to download file: {error_message(exc)}") from exc
     except Exception as exc:
@@ -211,7 +211,7 @@ def file_share(
         name = "Full file access" if path == "/" else path
 
     try:
-        result = fulcra_api.create_datashare(
+        result = fulcra_api.shares.create(
             datashare_name=name,
             fulcra_data_types=[file_share_type(prefix=path)],
             allowed_user_ids=sorted(user_ids),
@@ -250,7 +250,7 @@ def file_upload(fulcra_api: FulcraAPI, local_file: click.File, remote_file: str)
         file_type = "application/octet-stream"
 
     try:
-        new_file = fulcra_api.upload_file(local_file, file_type, file_size, path)
+        new_file = fulcra_api.files.upload(local_file, file_type, file_size, path)
         full_path = make_filepath(new_file["file"]["path"], new_file["file"]["name"])
     except FulcraHTTPError as exc:
         raise click.ClickException(f"Failed to upload file: {error_message(exc)}") from exc
@@ -270,13 +270,13 @@ def file_delete(fulcra_api: FulcraAPI, path):
     path = make_filepath(path)
 
     try:
-        f = fulcra_api.resolve_filepath(path)
+        f = fulcra_api.files.resolve(path)
     except FulcraHTTPError as exc:
         raise click.ClickException(f"Failed to delete file: {error_message(exc)}") from exc
     except Exception as exc:
         raise click.ClickException(error_message(exc))
 
-    fulcra_api.delete_file(f[0].get("id"))
+    fulcra_api.files.delete(f[0].get("id"))
 
     click.echo(f"❌ fulcra:{path}")
 
@@ -292,7 +292,7 @@ def file_restore(fulcra_api: FulcraAPI, version_id):
     """
 
     try:
-        file_version = fulcra_api.get_file_by_version(version_id)
+        file_version = fulcra_api.files.get_version(version_id)
     except FulcraHTTPError as exc:
         if isinstance(exc, FulcraAPIError) and exc.status_code == 404:
             raise click.ClickException(f"File version {version_id} not found")
@@ -302,7 +302,7 @@ def file_restore(fulcra_api: FulcraAPI, version_id):
 
     full_file_name = make_filepath(file_version["path"], file_version["name"])
 
-    new_file = fulcra_api.restore_file(file_version["id"])
+    new_file = fulcra_api.files.restore(file_version["id"])
 
     click.echo(
         f"fulcra:{full_file_name}  {file_version['id']} ({file_version['uploaded_at']}) ➡️ {new_file['id']} ({new_file['uploaded_at']})"

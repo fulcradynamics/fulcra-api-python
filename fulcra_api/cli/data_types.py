@@ -163,7 +163,7 @@ def data_type_create(
     """
 
     try:
-        catalog_resp = fulcra_api.v1_catalog(
+        catalog_resp = fulcra_api.catalog.list(
             data_type=base_data_type, fulcra_userid=fulcra_api.get_fulcra_userid()
         )
     except FulcraHTTPError as exc:
@@ -196,8 +196,7 @@ def data_type_create(
     parsed_value_map = _parse_value_map(value_map)
 
     try:
-        created = data_type_management.create_data_type(
-            fulcra_api,
+        created = fulcra_api.data_types.create(
             fulcra_data_type,
             name,
             description=description,
@@ -231,7 +230,7 @@ def _add_annotation_to_timeline(fulcra_api: FulcraAPI, annotation_id: str):
     change; a failure here only warns and does not fail the create.
     """
     try:
-        info = fulcra_api.get_user_info()
+        info = fulcra_api.user.info()
         current_prefs = info.get("preferences", {})
         existing_metrics_map = current_prefs.get("selected_metrics_map", {})
 
@@ -247,7 +246,7 @@ def _add_annotation_to_timeline(fulcra_api: FulcraAPI, annotation_id: str):
             }
         }
 
-        fulcra_api.update_user_preferences(prefs_payload)
+        fulcra_api.user.update_preferences(prefs_payload)
     except FulcraHTTPError as exc:
         click.echo(
             f"Failed to add annotation to timeline: {error_message(exc)}", err=True
@@ -348,7 +347,7 @@ def data_type_list(
     # Filter client-side: the server's category filter matches one name, and
     # user-defined types may carry either (see is_user_defined).
     try:
-        response = fulcra_api.v1_catalog()
+        response = fulcra_api.catalog.list()
     except FulcraHTTPError as exc:
         raise click.ClickException(error_message(exc)) from exc
 
@@ -403,7 +402,7 @@ def data_type_add_fields(fulcra_api: FulcraAPI, data_type: dict, fields_schema: 
         )
 
     try:
-        spec = data_type_management.add_fields(fulcra_api, data_type, fields_schema)
+        spec = fulcra_api.data_types.add_fields(data_type, fields_schema)
     except ValueError as exc:
         raise click.ClickException(str(exc))
     except FulcraHTTPError as exc:
@@ -444,7 +443,7 @@ def data_type_archive(fulcra_api: FulcraAPI, data_type: dict):
         except ValueError as exc:
             raise click.ClickException(str(exc))
         try:
-            data_type_management.archive_data_type(fulcra_api, base_type, type_uuid)
+            fulcra_api.data_types.archive(base_type, type_uuid)
             click.echo(f"Archived data type: {type_id}")
         except FulcraHTTPError as exc:
             raise click.ClickException(
@@ -461,7 +460,7 @@ def data_type_archive(fulcra_api: FulcraAPI, data_type: dict):
         )
 
     try:
-        fulcra_api.delete_annotation(annotation_id=ann_id)
+        fulcra_api.data_types.delete_annotation(annotation_id=ann_id)
         click.echo(f"Archived data type: {type_id}")
     except FulcraHTTPError as exc:
         raise click.ClickException(
@@ -484,7 +483,7 @@ def restore_data_type(fulcra_api: FulcraAPI, data_type: str):
         raise _only_user_defined(data_type, "restored")
 
     try:
-        fulcra_api.resolve_data_type(
+        fulcra_api.catalog.resolve(
             data_type=data_type,
             fulcra_userid=fulcra_api.get_fulcra_userid(),
         )
@@ -506,9 +505,7 @@ def restore_data_type(fulcra_api: FulcraAPI, data_type: str):
         except ValueError as exc:
             raise click.ClickException(str(exc))
         try:
-            spec = data_type_management.restore_data_type(
-                fulcra_api, base_type, type_uuid
-            )
+            spec = fulcra_api.data_types.restore(base_type, type_uuid)
             click.echo(json.dumps(spec))
         except FulcraHTTPError as exc:
             raise click.ClickException(
@@ -524,7 +521,7 @@ def restore_data_type(fulcra_api: FulcraAPI, data_type: str):
         )
 
     try:
-        ann = fulcra_api.restore_annotation(annotation_id=ann_id)
+        ann = fulcra_api.data_types.restore_annotation(annotation_id=ann_id)
         click.echo(json.dumps(ann))
     except FulcraHTTPError as exc:
         raise click.ClickException(
@@ -579,7 +576,7 @@ def get_schema(
         # Just pull the schema from the type if populated
         schema = data_type.get("record_spec", {}).get("schema")
         if schema is None:
-            schema = fulcra_api.v1_catalog_schema(
+            schema = fulcra_api.catalog.schema(
                 data_type=data_type["id"],
                 api_version=data_type["api_version"],
                 fulcra_userid=data_type["fulcra_userid"],
