@@ -1,0 +1,23 @@
+{
+  "requests": [
+    {
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "user-agent": "<client user agent>"
+      },
+      "method": "GET",
+      "query": [
+        "start_time=2026-06-01T00:00:00Z",
+        "end_time=2026-06-02T00:00:00Z",
+        "calendar_ids=c1",
+        "calendar_ids=c2"
+      ],
+      "url": "https://api.fulcradynamics.com/data/v0/22222222-2222-4222-8222-222222222222/calendar_events"
+    }
+  ],
+  "result": [
+    {
+      "id": "e"
+    }
+  ]
+}

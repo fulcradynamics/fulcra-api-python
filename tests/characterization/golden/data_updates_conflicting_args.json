@@ -1,0 +1,7 @@
+{
+  "raises": {
+    "message": "Pass either fulcra_userid or include_shared, not both.",
+    "type": "ValueError"
+  },
+  "requests": []
+}

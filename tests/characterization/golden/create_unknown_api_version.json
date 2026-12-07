@@ -1,0 +1,7 @@
+{
+  "raises": {
+    "message": "Cannot create a data type from base type 'StepCount'.",
+    "type": "ValueError"
+  },
+  "requests": []
+}
