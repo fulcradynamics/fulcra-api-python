@@ -523,9 +523,12 @@ CONNECTION_CASES = [
 ]
 
 
+@pytest.mark.parametrize("kind", ["sync", "async"])
 @pytest.mark.parametrize("case", RECORD_CASES, ids=case_ids(RECORD_CASES))
-def test_records(case, run_case):
-    run_case(case)
+def test_records(case, kind, run_case):
+    if kind == "async" and "participant" in case.name:
+        pytest.skip("AsyncFulcraAPI has no group participants yet")
+    run_case(case, kind)
 
 
 @pytest.mark.parametrize("case", DATA_TYPE_CASES, ids=case_ids(DATA_TYPE_CASES))
