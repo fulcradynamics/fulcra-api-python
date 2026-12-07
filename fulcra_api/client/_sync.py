@@ -19,7 +19,6 @@ from ._common import (
     DEFAULT_TIMEOUT,
     HTML,
     UNSET,
-    _boundary_timestamp,
     display,
     is_notebook,
 )
@@ -1405,11 +1404,7 @@ class FulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
                 >>> groups[0]["title"]
                 'My Research Study'
         """
-        query = {}
-        if subscribed_only:
-            query["subscribed_only"] = "true"
-        resp = self.fulcra_api("/user/v1/group", query=query)
-        return json.loads(resp)
+        return self.groups.list(subscribed_only)
 
     def get_group(self, group_id: str) -> dict:
         """
@@ -1421,8 +1416,7 @@ class FulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
         Returns:
             The group, represented by a dict.
         """
-        resp = self.fulcra_api(f"/user/v1/group/{group_id}")
-        return json.loads(resp)
+        return self.groups.get(group_id)
 
     def create_group(
         self,
@@ -1501,29 +1495,21 @@ class FulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
                 >>> group["fulcra_data_types"]
                 []
         """
-        time_start = _boundary_timestamp(time_start, "time_start")
-        time_end = _boundary_timestamp(time_end, "time_end")
-
-        group_body = {
-            "title": title,
-            "is_public": False,
-            "responsible_entity": responsible_entity,
-            "description": description,
-            "time_start": time_start.isoformat() if time_start else None,
-            "time_end": time_end.isoformat() if time_end else None,
-            # The server requires the key to be present; an empty list is what
-            # makes a group that collects nothing.
-            "fulcra_data_types": fulcra_data_types or [],
-            "group_url": group_url,
-            "detail_markdown": detail_markdown,
-            "agreement_markdown": agreement_markdown,
-            "withdraw_markdown": withdraw_markdown,
-            "header_image_url": header_image_url,
-            "preview_image_url": preview_image_url,
-            "friendly_id": friendly_id,
-        }
-        resp = self.fulcra_api("/user/v1/group", data=group_body, method="POST")
-        return json.loads(resp)["group"]
+        return self.groups.create(
+            title,
+            responsible_entity,
+            description,
+            fulcra_data_types=fulcra_data_types,
+            group_url=group_url,
+            time_start=time_start,
+            time_end=time_end,
+            detail_markdown=detail_markdown,
+            agreement_markdown=agreement_markdown,
+            withdraw_markdown=withdraw_markdown,
+            header_image_url=header_image_url,
+            preview_image_url=preview_image_url,
+            friendly_id=friendly_id,
+        )
 
     def update_group(
         self,
@@ -1573,20 +1559,9 @@ class FulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
             >>> group["preview_image_url"] is None
             True
         """
-        group_body = {
-            k: v
-            for k, v in {
-                "description": description,
-                "header_image_url": header_image_url,
-                "preview_image_url": preview_image_url,
-                "view_description": view_description,
-            }.items()
-            if v is not UNSET
-        }
-        resp = self.fulcra_api(
-            f"/user/v1/group/{group_id}", data=group_body, method="PUT"
+        return self.groups.update(
+            group_id, description, header_image_url, preview_image_url, view_description
         )
-        return json.loads(resp)
 
     def delete_group(self, group_id: str):
         """
@@ -1595,7 +1570,7 @@ class FulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
         Args:
             group_id: UUID of the group to delete
         """
-        self.fulcra_api(f"/user/v1/group/{group_id}", method="DELETE")
+        self.groups.delete(group_id)
 
     def join_group(self, group_id: str) -> dict:
         """
@@ -1613,8 +1588,7 @@ class FulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
             A dict containing the `group_id`, your `participant_id`, and your
             `joined_at` time.
         """
-        resp = self.fulcra_api(f"/user/v1/group/{group_id}/membership", method="POST")
-        return json.loads(resp)
+        return self.groups.join(group_id)
 
     def leave_group(self, group_id: str):
         """
@@ -1623,7 +1597,7 @@ class FulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
         Args:
             group_id: UUID of the group to leave
         """
-        self.fulcra_api(f"/user/v1/group/{group_id}/membership", method="DELETE")
+        self.groups.leave(group_id)
 
     def get_group_participants(self, group_id: str) -> List[str]:
         """
@@ -1638,8 +1612,7 @@ class FulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
         Returns:
             A list of participant ID strings.
         """
-        resp = self.fulcra_api(f"/user/v1/group/{group_id}/participants")
-        return json.loads(resp)
+        return self.groups.participants(group_id)
 
     def get_group_participant_metadata(
         self, group_id: str, participant_id: str
@@ -1654,10 +1627,7 @@ class FulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
         Returns:
             The participant's metadata, represented by a dict.
         """
-        resp = self.fulcra_api(
-            f"/user/v1/group/{group_id}/participants/{participant_id}/metadata"
-        )
-        return json.loads(resp)
+        return self.groups.get_metadata(group_id, participant_id)
 
     def set_group_participant_metadata(
         self, group_id: str, participant_id: str, metadata: dict
@@ -1673,11 +1643,7 @@ class FulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
             participant_id: Participant ID within the group
             metadata: The new metadata object
         """
-        self.fulcra_api(
-            f"/user/v1/group/{group_id}/participants/{participant_id}/metadata",
-            data=metadata,
-            method="PUT",
-        )
+        self.groups.set_metadata(group_id, participant_id, metadata)
 
     def update_group_participant_metadata(
         self, group_id: str, participant_id: str, values: dict
@@ -1694,11 +1660,7 @@ class FulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
             participant_id: Participant ID within the group
             values: The metadata values to set
         """
-        self.fulcra_api(
-            f"/user/v1/group/{group_id}/participants/{participant_id}/metadata",
-            data=values,
-            method="PATCH",
-        )
+        self.groups.update_metadata(group_id, participant_id, values)
 
     def get_group_jwks(self) -> dict:
         """
@@ -1714,8 +1676,7 @@ class FulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
         Returns:
             The JWKS, represented by a dict.
         """
-        resp = self.fulcra_api("/user/v1/group/.well-known/jwks.json")
-        return json.loads(resp)
+        return self.groups.jwks()
 
     def group_participant(
         self, group_id: str, participant_id: str
