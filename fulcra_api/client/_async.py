@@ -35,11 +35,11 @@ class AsyncFulcraAPI(FulcraAPIBase):
 
     It offers the low-level `fulcra_api`, what needs no IO
     (`get_fulcra_userid`, token claims, ...), `data_updates`, and the
-    namespaces both clients share: `records`, `catalog`, `data_types`,
-    `files`, `groups`, `shares`, `tags`, `user` and `webhooks` so far, with the rest joining as they are
-    rewritten. Logging in isn't available yet:
-    authorize with `FulcraAPI`, then pass its `fulcra_credentials` (or a
-    `credentials_store`) here.
+    namespaces both clients share: `catalog`, `connections`, `data_types`,
+    `files`, `groups`, `records`, `shares`, `tags`, `user` and `webhooks`.
+    The device-data methods (`metric_time_series`, ...) aren't available
+    yet. Nor is logging in: authorize with `FulcraAPI`, then pass its
+    `fulcra_credentials` (or a `credentials_store`) here.
 
     Concurrent requests that find the access token expiring share a single
     refresh.
