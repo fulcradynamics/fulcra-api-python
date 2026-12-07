@@ -1,0 +1,36 @@
+{
+  "raises": {
+    "message": "invalid_grant",
+    "type": "FulcraReauthRequired"
+  },
+  "requests": [
+    {
+      "body": {
+        "form": [
+          [
+            "client_id",
+            "test-client-id"
+          ],
+          [
+            "grant_type",
+            "refresh_token"
+          ],
+          [
+            "refresh_token",
+            "refresh-1"
+          ],
+          [
+            "scope",
+            "openid offline_access"
+          ]
+        ]
+      },
+      "headers": {
+        "content-type": "application/x-www-form-urlencoded",
+        "user-agent": "<client user agent>"
+      },
+      "method": "POST",
+      "url": "https://fulcra.us.auth0.com/oauth/token"
+    }
+  ]
+}

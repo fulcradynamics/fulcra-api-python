@@ -69,6 +69,7 @@ class FakeServer:
     def __init__(self):
         self.routes: list[Route] = []
         self.requests: list[httpx.Request] = []
+        self.answered: dict[int, int] = {}  # route index -> requests answered
 
     def route(self, method: str, path: str, response, host: str | None = None):
         self.routes.append(Route(method, path, response, host))
@@ -77,23 +78,41 @@ class FakeServer:
     def __call__(self, request: httpx.Request) -> httpx.Response:
         request.read()
         self.requests.append(request)
-        for route in self.routes:
+        for index, route in enumerate(self.routes):
             if route.method != request.method:
                 continue
             if route.host is not None and route.host != request.url.host:
                 continue
             if not re.fullmatch(route.path, request.url.path):
                 continue
+            answered = self.answered.get(index, 0)
+            self.answered[index] = answered + 1
             response = route.response
+            if isinstance(response, Sequence):
+                response = response.responses[
+                    min(answered, len(response.responses) - 1)
+                ]
             if callable(response):
                 response = response(request)
             return _as_response(response)
         return httpx.Response(599, content=b"no route")
 
 
+class Sequence:
+    """A route response that gives each of `responses` in turn, then the last
+    one again. Counted per server, so every run of a case starts over."""
+
+    def __init__(self, *responses):
+        self.responses = responses
+
+
 def _as_response(value) -> httpx.Response:
     if isinstance(value, httpx.Response):
-        return value
+        # A copy: cases are module-level and run more than once (e.g. on both
+        # clients), and a response object can only be sent once.
+        return httpx.Response(
+            value.status_code, headers=value.headers, content=value.content
+        )
     if isinstance(value, int):
         return httpx.Response(value, content=b"")
     if isinstance(value, bytes):
@@ -158,9 +177,7 @@ def describe_value(value):
     if isinstance(value, (str, int, float, bool)) or value is None:
         return value
     if isinstance(value, httpx.Response):
-        return {
-            "http_response": {"status": value.status_code, "content": value.text}
-        }
+        return {"http_response": {"status": value.status_code, "content": value.text}}
     if type(value).__name__ == "DataFrame":
         frame = value.reset_index() if value.index.name else value
         return {

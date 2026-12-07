@@ -1,0 +1,182 @@
+"""
+AsyncFulcraAPI behavior that has no sync counterpart: concurrent requests,
+and doing the credentials file's blocking IO off the event loop.
+
+What both clients share (requests sent, results, errors, refresh and retry)
+is covered by the characterization tests, which run on both.
+"""
+
+import asyncio
+import base64
+import json
+import time
+
+import httpx
+import pytest
+
+from fulcra_api.client import AsyncFulcraAPI
+from fulcra_api.credentials import FulcraCredentials
+from fulcra_api.credentials_store import CredentialsFile
+
+USER_ID = "11111111-1111-4111-8111-111111111111"
+
+
+def make_jwt(expires_in: float, **claims) -> str:
+    def part(obj):
+        return base64.urlsafe_b64encode(json.dumps(obj).encode()).rstrip(b"=").decode()
+
+    exp = int(time.time() + expires_in)
+    return f"{part({'alg': 'none'})}.{part({'exp': exp, 'fulcradynamics.com/userid': USER_ID, **claims})}.sig"
+
+
+class Server:
+    """Answers the token endpoint and any API path, counting each."""
+
+    def __init__(self, api_status=200, token_delay=0.0):
+        self.token_requests = 0
+        self.api_requests: list[str] = []
+        self.api_status = api_status
+        self.token_delay = token_delay
+
+    async def __call__(self, request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/oauth/token":
+            self.token_requests += 1
+            await asyncio.sleep(self.token_delay)
+            token = make_jwt(3600, n=self.token_requests)
+            return httpx.Response(200, json={"access_token": token, "expires_in": 3600})
+        auth = request.headers["authorization"]
+        self.api_requests.append(auth)
+        if self.api_status == 401 and len(self.api_requests) <= 3:
+            return httpx.Response(401)
+        return httpx.Response(200, content=b"ok")
+
+
+def client(server, credentials, **kwargs) -> AsyncFulcraAPI:
+    return AsyncFulcraAPI(
+        oidc_domain="auth.example",
+        oidc_audience="https://api.example/",
+        credentials=credentials,
+        http_client=httpx.AsyncClient(transport=httpx.MockTransport(server)),
+        **kwargs,
+    )
+
+
+def expired() -> FulcraCredentials:
+    return FulcraCredentials(access_token=make_jwt(-10), refresh_token="rt")
+
+
+def test_concurrent_requests_share_one_refresh():
+    server = Server(token_delay=0.05)
+    api = client(server, expired())
+
+    async def main():
+        return await asyncio.gather(*(api.fulcra_api("/p") for _ in range(5)))
+
+    assert asyncio.run(main()) == [b"ok"] * 5
+    assert server.token_requests == 1
+    assert len(set(server.api_requests)) == 1  # all sent the refreshed token
+
+
+def test_concurrent_401s_share_one_refresh():
+    server = Server(api_status=401, token_delay=0.05)
+    api = client(
+        server, FulcraCredentials(access_token=make_jwt(3600), refresh_token="rt")
+    )
+
+    async def main():
+        return await asyncio.gather(*(api.fulcra_api("/p") for _ in range(3)))
+
+    assert asyncio.run(main()) == [b"ok"] * 3
+    assert server.token_requests == 1
+
+
+def test_refresh_is_saved_to_the_credentials_store(tmp_path):
+    store = CredentialsFile(tmp_path / "credentials.json")
+    store.save(expired())
+    server = Server()
+    api = client(server, store.load(), credentials_store=store)
+
+    assert asyncio.run(api.fulcra_api("/p")) == b"ok"
+    assert server.token_requests == 1
+    assert store.load().access_token == api.fulcra_credentials.access_token
+    assert store.load().refresh_token == "rt"
+
+
+def test_a_token_another_process_refreshed_is_reused(tmp_path):
+    store = CredentialsFile(tmp_path / "credentials.json")
+    held = expired()
+    fresh = FulcraCredentials(access_token=make_jwt(3600), refresh_token="rt2")
+    store.save(fresh)
+    server = Server()
+    api = client(server, held, credentials_store=store)
+
+    assert asyncio.run(api.fulcra_api("/p")) == b"ok"
+    assert server.token_requests == 0
+    assert server.api_requests == [f"Bearer {fresh.access_token}"]
+
+
+def test_a_failed_refresh_releases_the_store_lock(tmp_path):
+    store = CredentialsFile(tmp_path / "credentials.json")
+    store.save(expired())
+
+    def rejecting(request):
+        return httpx.Response(403, json={"error": "invalid_grant"})
+
+    api = client(rejecting, store.load(), credentials_store=store)
+    with pytest.raises(Exception, match="invalid_grant"):
+        asyncio.run(api.fulcra_api("/p"))
+    with store.lock():  # would time out if still held
+        pass
+
+
+def test_refresh_callback_is_called():
+    seen = []
+    api = client(Server(), expired(), refresh_callback=seen.append)
+    asyncio.run(api.refresh_credentials())
+    assert seen == [api.fulcra_credentials]
+
+
+def test_closes_only_a_client_it_created():
+    own = AsyncFulcraAPI(credentials=expired())
+    given = httpx.AsyncClient()
+    theirs = AsyncFulcraAPI(credentials=expired(), http_client=given)
+
+    async def main():
+        async with own, theirs:
+            pass
+
+    asyncio.run(main())
+    assert own.http_client.is_closed
+    assert not given.is_closed
+
+
+def test_login_methods_get_a_blocking_client():
+    api = AsyncFulcraAPI()
+    assert isinstance(api.http_client, httpx.AsyncClient)
+    assert isinstance(api.oidc.http_client, httpx.Client)
+
+
+def test_methods_without_io_are_plain():
+    api = AsyncFulcraAPI(credentials=FulcraCredentials(access_token=make_jwt(3600)))
+    assert api.get_fulcra_userid() == USER_ID
+    assert api.get_cached_access_token() == api.fulcra_credentials.access_token
+
+
+def test_access_token_expiration_is_not_checked_until_a_request():
+    # Constructing a client with an expired token and no refresh token is
+    # fine; the request is what fails.
+    api = client(Server(), FulcraCredentials(access_token=make_jwt(-10)))
+    with pytest.raises(Exception, match="No refresh token"):
+        asyncio.run(api.fulcra_api("/p"))
+
+
+def test_unauthenticated_requests_skip_the_token():
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        return httpx.Response(200, content=b"ok")
+
+    api = client(handler, None)
+    assert asyncio.run(api.fulcra_api("/public", authenticated=False)) == b"ok"
+    assert "authorization" not in seen[0].headers

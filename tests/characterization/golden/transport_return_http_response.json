@@ -1,0 +1,18 @@
+{
+  "requests": [
+    {
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "user-agent": "<client user agent>"
+      },
+      "method": "GET",
+      "url": "https://api.fulcradynamics.com/p"
+    }
+  ],
+  "result": {
+    "http_response": {
+      "content": "body",
+      "status": 200
+    }
+  }
+}
