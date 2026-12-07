@@ -2,6 +2,7 @@ import datetime
 import urllib.parse
 from unittest.mock import patch
 
+import httpx
 import pytest
 
 from fulcra_api.core import FulcraAPI
@@ -12,6 +13,36 @@ from fulcra_api.credentials import FulcraCredentials
 def client() -> FulcraAPI:
     """Provides a fresh FulcraAPI client for each test."""
     return FulcraAPI()
+
+
+def answer_logins(client: FulcraAPI, response: httpx.Response) -> list:
+    """Answer the client's requests to the login service with `response`;
+    returns the forms sent."""
+    forms: list = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/oauth/token", request.url
+        forms.append(dict(urllib.parse.parse_qsl(request.content.decode())))
+        return response
+
+    client.http_client = client.oidc.http_client = httpx.Client(
+        transport=httpx.MockTransport(handler)
+    )
+    return forms
+
+
+def token(access_token: str, refresh_token: str | None = None) -> httpx.Response:
+    body = {"access_token": access_token, "expires_in": 3600}
+    if refresh_token is not None:
+        body["refresh_token"] = refresh_token
+    return httpx.Response(200, json=body)
+
+
+def in_an_hour(expiration: datetime.datetime) -> bool:
+    expected = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(
+        hours=1
+    )
+    return abs((expiration - expected).total_seconds()) < 60
 
 
 def test_get_authorization_code_url_basic(client: FulcraAPI):
@@ -43,43 +74,35 @@ def test_get_authorization_code_url_with_state(client: FulcraAPI):
     assert query_params["redirect_uri"] == [redirect_uri]
 
 
-@patch("fulcra_api.oidc.FulcraOIDCProvider.get_token")
-def test_authorize_with_authorization_code_success(mock_fetch_token, client: FulcraAPI):
+def test_authorize_with_authorization_code_success(client: FulcraAPI):
     code = "auth_code_123"
     redirect_uri = "https://testing.fulcradynamics.com/callback"
 
     mock_access_token = "mock_access_token_val"
     mock_refresh_token = "mock_refresh_token_val"
-    mock_expiration = datetime.datetime.now() + datetime.timedelta(hours=1)
-
-    mock_fetch_token.return_value = FulcraCredentials(
-        access_token=mock_access_token,
-        access_token_expiration=mock_expiration,
-        refresh_token=mock_refresh_token,
-    )
+    forms = answer_logins(client, token(mock_access_token, mock_refresh_token))
 
     client.authorize_with_authorization_code(code=code, redirect_uri=redirect_uri)
 
-    mock_fetch_token.assert_called_once_with(
-        "authorization_code",
+    assert forms == [
         {
+            "client_id": client.oidc.client_id,
+            "grant_type": "authorization_code",
             "code": code,
             "redirect_uri": redirect_uri,
-        },
-    )
-
+        }
+    ]
     assert client.get_cached_access_token() == mock_access_token
-    assert client.get_cached_access_token_expiration() == mock_expiration
+    assert in_an_hour(client.get_cached_access_token_expiration())
     assert client.get_cached_refresh_token() == mock_refresh_token
 
 
-@patch("fulcra_api.oidc.FulcraOIDCProvider.get_token")
-def test_authorize_with_authorization_code_failure(mock_fetch_token, client: FulcraAPI):
+def test_authorize_with_authorization_code_failure(client: FulcraAPI):
     code = "auth_code_123"
     redirect_uri = "https://testing.fulcradynamics.com/callback"
 
     # this should raise an exception
-    mock_fetch_token.side_effect = Exception()
+    answer_logins(client, httpx.Response(403, json={"error": "invalid_grant"}))
 
     with pytest.raises(
         Exception, match="Failed to exchange authorization code for token."
@@ -99,10 +122,7 @@ def test_refresh_access_token_no_initial_refresh_token(client: FulcraAPI):
         client.refresh_access_token()
 
 
-@patch("fulcra_api.oidc.FulcraOIDCProvider.get_token")
-def test_refresh_access_token_success_with_new_refresh_token(
-    mock_get_token, client: FulcraAPI
-):
+def test_refresh_access_token_success_with_new_refresh_token(client: FulcraAPI):
     initial_refresh_token = "initial_refresh_token"
 
     client.fulcra_credentials = FulcraCredentials(
@@ -113,31 +133,26 @@ def test_refresh_access_token_success_with_new_refresh_token(
 
     new_access_token = "new_access_token_val"
     new_refresh_token = "new_refresh_token_val"  # Simulating refresh token rotation
-    new_expiration = datetime.datetime.now() + datetime.timedelta(hours=1)
-
-    mock_get_token.return_value = FulcraCredentials(
-        access_token=new_access_token,
-        access_token_expiration=new_expiration,
-        refresh_token=new_refresh_token,
-    )
+    forms = answer_logins(client, token(new_access_token, new_refresh_token))
 
     result = client.refresh_access_token()
 
     assert result is True
-    mock_get_token.assert_called_once_with(
-        "refresh_token",
-        {"refresh_token": initial_refresh_token, "scope": client.oidc.scope},
-    )
+    assert forms == [
+        {
+            "client_id": client.oidc.client_id,
+            "grant_type": "refresh_token",
+            "refresh_token": initial_refresh_token,
+            "scope": client.oidc.scope,
+        }
+    ]
 
     assert client.get_cached_access_token() == new_access_token
-    assert client.get_cached_access_token_expiration() == new_expiration
+    assert in_an_hour(client.get_cached_access_token_expiration())
     assert client.get_cached_refresh_token() == new_refresh_token
 
 
-@patch("fulcra_api.oidc.FulcraOIDCProvider.get_token")
-def test_refresh_access_token_success_no_new_refresh_token(
-    mock_get_token, client: FulcraAPI
-):
+def test_refresh_access_token_success_no_new_refresh_token(client: FulcraAPI):
     initial_refresh_token = "initial_refresh_token_no_rotate"
 
     client.fulcra_credentials = FulcraCredentials(
@@ -148,25 +163,18 @@ def test_refresh_access_token_success_no_new_refresh_token(
 
     new_access_token = "new_access_token_val_no_rotate"
     # Server does not return a new refresh token
-    new_expiration = datetime.datetime.now() + datetime.timedelta(hours=1)
-
-    mock_get_token.return_value = FulcraCredentials(
-        access_token=new_access_token,
-        access_token_expiration=new_expiration,
-        refresh_token=None,
-    )
+    answer_logins(client, token(new_access_token))
 
     result = client.refresh_access_token()
 
     assert result is True
     assert client.get_cached_access_token() == new_access_token
-    assert client.get_cached_access_token_expiration() == new_expiration
+    assert in_an_hour(client.get_cached_access_token_expiration())
     # Refresh token should remain the old one
     assert client.get_cached_refresh_token() == initial_refresh_token
 
 
-@patch("fulcra_api.oidc.FulcraOIDCProvider.get_token")
-def test_refresh_access_token_failure(mock_get_token, client: FulcraAPI):
+def test_refresh_access_token_failure(client: FulcraAPI):
     initial_refresh_token = "initial_refresh_token_fail"
 
     client.fulcra_credentials = FulcraCredentials(
@@ -183,9 +191,14 @@ def test_refresh_access_token_failure(mock_get_token, client: FulcraAPI):
     client.set_cached_access_token(original_access_token)
     client.set_cached_access_token_expiration(original_expiration)
 
-    mock_get_token.side_effect = Exception("Token refresh failed")
-
-    result = client.refresh_access_token()
+    with (
+        patch(
+            "fulcra_api.oidc.FulcraOIDCProvider.post_form",
+            side_effect=Exception("Token refresh failed"),
+        ),
+        patch("fulcra_api.oidc.time.sleep"),
+    ):
+        result = client.refresh_access_token()
 
     assert result is False
     # Current implementation does not clear tokens on refresh failure, it just returns False.

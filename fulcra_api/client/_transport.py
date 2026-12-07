@@ -2,8 +2,9 @@
 Requests as data, for a client that keeps its logic apart from its IO.
 
 An API method describes the HTTP it needs as `Steps`: a generator that yields
-a `Request` (or an `Upload`) for each call it makes, receives the
-`httpx.Response` back, and returns the method's result. The method never
+a `Request` (or an `Upload`, or a login's `FormPost`) for each call it makes,
+receives the `httpx.Response` back, and returns the method's result; and a
+`Sleep` where it waits (a login, polling for the user's approval). The method never
 touches the network, so the same steps run on a blocking client or an async
 one: each client's `_run` performs them in its own way.
 
@@ -21,6 +22,7 @@ from typing import Any, Callable, Generator, Optional, TypeVar, Union
 import httpx
 
 from ..exceptions import FulcraError, FulcraRequestError, FulcraTimeoutError
+from ..oidc import FormPost, Sleep
 from ._common import _from_httpx_status_error
 
 _T = TypeVar("_T")
@@ -64,8 +66,9 @@ class Upload:
 
 
 # The steps of an API method: yields what to send, is sent each response, and
-# returns the method's result.
-Steps = Generator[Union[Request, Upload], httpx.Response, _T]
+# returns the method's result. A login also yields the login service's
+# `FormPost` and `Sleep` (see `oidc.AuthSteps`).
+Steps = Generator[Union[Request, Upload, FormPost, Sleep], httpx.Response, _T]
 
 
 def single(
