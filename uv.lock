@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.11"
 resolution-markers = [
     "python_full_version >= '3.12'",
@@ -235,8 +235,9 @@ wheels = [
 
 [[package]]
 name = "fulcra-api"
-version = "0.1.61"
+version = "0.1.62"
 source = { editable = "." }
+default-groups = "all"
 dependencies = [
     { name = "click" },
     { name = "click-option-group" },
