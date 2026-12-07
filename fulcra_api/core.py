@@ -17,7 +17,7 @@ import jsonschema
 
 from . import record_validation
 from .credentials import FulcraCredentials
-from .oidc import FulcraAuthError, FulcraOIDCProvider
+from .oidc import AuthFlow, FulcraAuthError, FulcraOIDCProvider, Prompt
 from .user_agent import build_user_agent
 
 if TYPE_CHECKING:
@@ -1388,7 +1388,11 @@ class FulcraAPI(FulcraDataAccessMixin):
             raise Exception("Authorization failed. Re-run these calls") from exc
 
     def get_authorization_code_url(
-        self, redirect_uri: str, state: Optional[str] = None
+        self,
+        redirect_uri: str,
+        state: Optional[str] = None,
+        auth_flow: AuthFlow = "signin",
+        prompt: Prompt = "automatic",
     ) -> str:
         """
         Generates the URL to redirect the user to for the Authorization Code Grant flow.
@@ -1403,11 +1407,21 @@ class FulcraAPI(FulcraDataAccessMixin):
                           This must be registered in your Auth0 application settings.
             state: An opaque value used to maintain state between the request and
                    the callback. It's also used to prevent CSRF attacks.
+            auth_flow: The screen to open, `"signin"` (Auth0's default) or
+                       `"signup"`; each links to the other.
+            prompt: `"automatic"` (Auth0's default) shows the screen only to
+                    users who aren't signed in; signed-in users go straight
+                    back to `redirect_uri`. `"login"` always shows it; `"none"`
+                    never does, failing with `login_required` if the user isn't
+                    signed in; `"consent"` asks again for consent (third-party
+                    applications).
 
         Returns:
             The authorization URL.
         """
-        return self.oidc.make_authorization_code_url(redirect_uri, state)
+        return self.oidc.make_authorization_code_url(
+            redirect_uri, state, auth_flow, prompt
+        )
 
     def set_cached_access_token(self, token: str):
         """Deprecated. Directly set access token on credentials."""
