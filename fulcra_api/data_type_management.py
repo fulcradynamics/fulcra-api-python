@@ -1,13 +1,9 @@
-"""High-level operations for managing v1 custom data types.
+"""Custom data types: what to know about them, without asking the API.
 
-This module sits above the transport layer (the client classes in ``core``) and
-below any front-end (the CLI, the MCP server). It orchestrates create / add fields /
-archive / restore of v1 custom data types (Event / Metric): it builds the request bodies
-the API  expects and returns plain data, so front-ends don't each
-re-implement that logic.
-
-Functions here take a ``FulcraAPI`` as their first argument, return plain dicts,
-and raise plain ``ValueError`` -- no front-end-specific error types.
+Creating and changing them is now the clients' ``data_types`` namespace
+(``client.data_types.create(...)``, on `FulcraAPI` and `AsyncFulcraAPI`);
+the functions here that did that take a ``FulcraAPI`` as their first
+argument and call it.
 """
 
 import json
@@ -142,218 +138,29 @@ def create_data_type(
             an option that doesn't apply to the resolved API version, or an
             unparseable value / fields schema.
     """
-    api_version = data_type.get("api_version")
-    base_type = data_type["id"]
-
-    if api_version == "v1":
-        return _create_v1_data_type(
-            source,
-            base_type,
-            name,
-            description=description,
-            unit=unit,
-            aggregation=aggregation,
-            scale=scale,
-            value_map=value_map,
-            fields_schema=fields_schema,
-            tags=tags,
-            raw_value=raw_value,
-            scale_labels=scale_labels,
-        )
-
-    if api_version == "v1alpha1":
-        return _create_v1alpha1_annotation(
-            source,
-            data_type,
-            name,
-            description=description,
-            unit=unit,
-            aggregation=aggregation,
-            scale=scale,
-            value_map=value_map,
-            fields_schema=fields_schema,
-            tags=tags,
-            raw_value=raw_value,
-            scale_labels=scale_labels,
-        )
-
-    raise ValueError(f"Cannot create a data type from base type '{base_type}'.")
-
-
-def _create_v1_data_type(
-    source,
-    base_type: str,
-    name: str,
-    *,
-    description: str | None,
-    unit: str | None,
-    aggregation: str | None,
-    scale: dict | None,
-    value_map: dict | None,
-    fields_schema: dict | str | None,
-    tags: list[str] | None,
-    raw_value: str | None,
-    scale_labels: list[str] | None,
-) -> dict:
-    """Build and POST the body for a v1 custom data type (Event or Metric)."""
-    if not is_v1_base_type(base_type):
-        raise ValueError(
-            f"'{base_type}' is not a v1 base type; expected Event or Metric."
-        )
-
-    # These options only exist for v1alpha1 annotations; there is no v1 equivalent.
-    annotation_only = {
-        "tags": tags,
-        "value": raw_value,
-        "scale labels": scale_labels,
-    }
-    used = [opt for opt, val in annotation_only.items() if val]
-    if used:
-        raise ValueError(
-            f"{', '.join(used)} cannot be used with v1 data type {base_type}."
-        )
-
-    # The server currently requires a description on v1 data types; surface a
-    # clear error instead of the raw 422 the missing field would otherwise cause.
-    if description is None or not description.strip():
-        raise ValueError("A description is required (use -d/--description).")
-
-    # unit/aggregation/scale/value_map are part of the Metric record spec and are
-    # rejected by the server (422) for any other base type
-    metric_only = {
-        "unit": unit,
-        "aggregation": aggregation,
-        "scale": scale,
-        "value_map": value_map,
-    }
-    if base_type != "Metric":
-        used = [opt for opt, val in metric_only.items() if val is not None]
-        if used:
-            raise ValueError(
-                f"{', '.join(used)} may only be set for the Metric base type."
-            )
-
-    record_spec: dict = {}
-    if unit is not None:
-        record_spec["unit"] = unit
-    if aggregation is not None:
-        record_spec["aggregation"] = aggregation
-    if scale is not None:
-        record_spec["scale"] = scale
-    if value_map is not None:
-        record_spec["value_map"] = value_map
-    if fields_schema is not None:
-        record_spec["schema"] = _schema_json(fields_schema)
-
-    body: dict = {"name": name}
-    if description is not None:
-        body["description"] = description
-    if record_spec:
-        body["record_spec"] = record_spec
-
-    return source.create_data_type(base_type, body)
-
-
-def _create_v1alpha1_annotation(
-    source,
-    data_type: dict,
-    name: str,
-    *,
-    description: str | None,
-    unit: str | None,
-    aggregation: str | None,
-    scale: dict | None,
-    value_map: dict | None,
-    fields_schema: dict | str | None,
-    tags: list[str] | None,
-    raw_value: str | None,
-    scale_labels: list[str] | None,
-) -> dict:
-    """Validate options and create a v1alpha1 annotation via user-service."""
-    base_type = data_type["id"]
-    scale_labels = list(scale_labels or [])
-    tags = list(tags or [])
-
-    # fields schema and the v1 Metric options have no v1alpha1 equivalent.
-    if fields_schema is not None:
-        raise ValueError("fields schema is only valid for v1 data types.")
-    if scale is not None:
-        raise ValueError("scale is only valid for v1 Metric data types.")
-    if value_map is not None:
-        raise ValueError("value map is only valid for v1 Metric data types.")
-
-    # aggregation/value/unit only apply to annotations backed by a metric record.
-    if data_type.get("record_spec", {}).get("type") != "metric":
-        if aggregation is not None:
-            # TODO: DurationAnnotation actually does support metric aggregation.
-            raise ValueError(
-                f"aggregation cannot be used with base data type {base_type}."
-            )
-        if raw_value is not None:
-            raise ValueError(f"value cannot be used with base data type {base_type}.")
-        if unit is not None:
-            raise ValueError(f"unit cannot be used with base data type {base_type}.")
-
-    # TODO: Possibly update type metadata to be able to determine that this is a scale
-    if base_type != "ScaleAnnotation" and scale_labels:
-        raise ValueError(
-            f"scale labels cannot be used with base data type {base_type}."
-        )
-
-    value = None
-    match base_type:
-        case "MomentAnnotation":
-            annotation_type = "moment"
-        case "DurationAnnotation":
-            annotation_type = "duration"
-        case "BooleanAnnotation":
-            annotation_type = "boolean"
-            # user-service does not accept a unit for boolean annotations
-            if unit is not None:
-                raise ValueError(
-                    f"unit cannot be used with base data type {base_type}."
-                )
-            if raw_value is not None:
-                value = _parse_bool(raw_value)
-        case "NumericAnnotation":
-            annotation_type = "numeric"
-            if raw_value is not None:
-                value = _parse_float(raw_value)
-        case "ScaleAnnotation":
-            annotation_type = "scale"
-            if len(scale_labels) != 5:
-                raise ValueError(
-                    "scale labels must be exactly 5 values with base data type "
-                    f"{base_type}."
-                )
-            # user-service does not accept a unit for scale annotations
-            if unit is not None:
-                raise ValueError(
-                    f"unit cannot be used with base data type {base_type}."
-                )
-        case _:
-            raise ValueError(f"Unsupported base type: {base_type}")
-
-    return source.create_annotation(
-        annotation_type=annotation_type,
-        name=name,
+    return source.data_types.create(
+        data_type,
+        name,
         description=description,
-        tags=tags,
-        metric_kind=aggregation,
-        value=value,
         unit=unit,
+        aggregation=aggregation,
+        scale=scale,
+        value_map=value_map,
+        fields_schema=fields_schema,
+        tags=tags,
+        raw_value=raw_value,
         scale_labels=scale_labels,
     )
 
 
 def archive_data_type(source, base_type: str, data_type_id: str) -> dict:
     """Archive (soft-delete) a v1 custom data type by marking it deprecated."""
-    return source.update_data_type(base_type, data_type_id, {"deprecated": True})
+    return source.data_types.archive(base_type, data_type_id)
 
 
 def restore_data_type(source, base_type: str, data_type_id: str) -> dict:
     """Restore an archived v1 custom data type by clearing its deprecated flag."""
-    return source.update_data_type(base_type, data_type_id, {"deprecated": False})
+    return source.data_types.restore(base_type, data_type_id)
 
 
 def add_fields(source, data_type: dict, new_fields: dict | str) -> dict:
@@ -370,57 +177,7 @@ def add_fields(source, data_type: dict, new_fields: dict | str) -> dict:
 
     Returns the updated data type's spec.
     """
-    base_type, type_uuid = parse_v1_shorthand(data_type.get("id", ""))
-    added = _parse_fields_schema(new_fields)
-    if added.get("required"):
-        raise ValueError(
-            "New fields must be optional: records already stored don't have them. "
-            'Leave "required" out.'
-        )
-    unsupported = set(added) - {"type", "properties", "required"}
-    if unsupported:
-        raise ValueError(
-            'Only new fields under "properties" can be added; '
-            f"remove {', '.join(sorted(unsupported))}."
-        )
-
-    current = (data_type.get("record_spec") or {}).get("schema")
-    if current is None:
-        current = source.v1_catalog_schema(
-            data_type=data_type["id"],
-            api_version="v1",
-            fulcra_userid=data_type.get("fulcra_userid"),
-        )
-    if isinstance(current, str):
-        current = json.loads(current)
-    if not isinstance(current, dict) or not isinstance(
-        current.get("properties"), dict
-    ):
-        raise ValueError(f"Could not read the current fields of {data_type['id']}.")
-
-    existing = current["properties"]
-    clashes = sorted(name for name in added["properties"] if name in existing)
-    if clashes:
-        raise ValueError(
-            f"{data_type['id']} already has {', '.join(clashes)}. Existing fields "
-            "can't be changed; create a new data type for that."
-        )
-
-    # The stored schema includes the base type's fields, which the server adds
-    # back itself; send only the type's own fields
-    base_fields = V1_BASE_FIELDS[base_type]
-    properties = {
-        name: spec for name, spec in existing.items() if name not in base_fields
-    }
-    properties.update(added["properties"])
-    fragment: dict = {"properties": properties}
-    required = [f for f in current.get("required") or [] if f not in base_fields]
-    if required:
-        fragment["required"] = required
-
-    return source.update_data_type(
-        base_type, type_uuid, {"record_spec": {"schema": json.dumps(fragment)}}
-    )
+    return source.data_types.add_fields(data_type, new_fields)
 
 
 def _parse_fields_schema(fields_schema: dict | str) -> dict:
