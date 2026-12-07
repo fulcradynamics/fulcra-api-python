@@ -6,7 +6,7 @@
   group's owner (see `FulcraAPI.group_participant`).
 """
 
-from ._access import FulcraDataAccessMixin
+from ._access import FulcraDataAccessMixin, FulcraDataFrameMixin
 from ._async import AsyncFulcraAPI
 from ._base import FulcraAPIBase
 from ._group_participant import FulcraGroupParticipant
@@ -17,5 +17,6 @@ __all__ = [
     "FulcraAPI",
     "FulcraAPIBase",
     "FulcraDataAccessMixin",
+    "FulcraDataFrameMixin",
     "FulcraGroupParticipant",
 ]

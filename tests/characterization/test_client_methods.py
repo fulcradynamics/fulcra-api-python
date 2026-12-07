@@ -1261,7 +1261,10 @@ NAMESPACE_CASES = [
         "update_group_participant_metadata",
         lambda api: api.groups.update_metadata(GROUP, PARTICIPANT, {"level": "gold"}),
     ),
-    # data_updates: a method of both clients, so its cases run as they are
+    # calendars and data_updates: methods of both clients, so their cases run
+    # as they are
+    _CASES_BY_NAME["calendars"],
+    _CASES_BY_NAME["calendar_events"],
     *(
         _CASES_BY_NAME[name]
         for name in _CASES_BY_NAME
