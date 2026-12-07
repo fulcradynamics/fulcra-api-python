@@ -1,11 +1,11 @@
 import datetime
-import urllib.request
 from typing import List
-from urllib.error import HTTPError
 
+import httpx
 import pytest
 
 from fulcra_api.core import FulcraGroupParticipant
+from fulcra_api.exceptions import FulcraAPIError
 
 from .conftest import offline_client
 
@@ -96,29 +96,24 @@ def test_group_participant_v1_params():
         )
 
 
-def test_empty_body_is_sent(monkeypatch):
+def test_empty_body_is_sent():
     """Regression test: data={} must send an empty JSON body, not no body."""
-    client = offline_client()
     captured = {}
 
-    def fake_urlopen(req):
-        captured["data"] = req.data
-        captured["content_type"] = req.headers.get("Content-type")
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured["data"] = request.read()
+        captured["content_type"] = request.headers.get("content-type")
+        return httpx.Response(200, content=b"{}")
 
-        class Resp:
-            def read(self):
-                return b"{}"
-
-        return Resp()
-
-    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    http_client = httpx.Client(transport=httpx.MockTransport(handler))
+    client = offline_client(http_client=http_client)
 
     client.set_group_participant_metadata("gid", "pid", {})
     assert captured["data"] == b"{}"
     assert captured["content_type"] == "application/json"
 
     client.fulcra_api("/user/v1/group")
-    assert captured["data"] is None
+    assert captured["data"] == b""
     assert captured["content_type"] is None
 
 
@@ -430,7 +425,7 @@ def test_group_lifecycle(fulcra_client):
         assert df.shape == (1440, 1)
 
         # Metrics outside the group's shared data types must be denied.
-        with pytest.raises(HTTPError):
+        with pytest.raises(FulcraAPIError):
             participant.metric_samples(
                 start_time="2024-01-24 00:00:00-08:00",
                 end_time="2024-01-25 00:00:00-08:00",
@@ -443,7 +438,7 @@ def test_group_lifecycle(fulcra_client):
     finally:
         fulcra_client.delete_group(group_id)
 
-    with pytest.raises(HTTPError):
+    with pytest.raises(FulcraAPIError):
         fulcra_client.get_group(group_id)
 
 
@@ -517,9 +512,9 @@ def test_group_data_access_boundaries(fulcra_client):
              "metric": "HeartRate"},
         ]
         for request in denied_requests:
-            with pytest.raises(HTTPError):
+            with pytest.raises(FulcraAPIError):
                 participant.metric_samples(**request)
-            with pytest.raises(HTTPError):
+            with pytest.raises(FulcraAPIError):
                 participant.metric_time_series(sample_rate=60, **request)
 
         # A participant ID that does not exist in the group must be denied,
@@ -527,7 +522,7 @@ def test_group_data_access_boundaries(fulcra_client):
         bogus = fulcra_client.group_participant(
             group_id, "13371337-1337-1337-81e7-a102ab7d3ff8"
         )
-        with pytest.raises(HTTPError):
+        with pytest.raises(FulcraAPIError):
             bogus.metric_samples(
                 start_time="2024-01-24 00:00:00-08:00",
                 end_time="2024-01-25 00:00:00-08:00",
@@ -582,7 +577,7 @@ def test_group_v1alpha1_data_access(fulcra_client):
         assert any(r.get("id") == record_id for r in shared)
 
         # Annotation types outside the group's shared types must be denied.
-        with pytest.raises(HTTPError):
+        with pytest.raises(FulcraAPIError):
             participant.duration_annotations(start, end)
     finally:
         fulcra_client.delete_group(group_id)
@@ -613,7 +608,7 @@ def test_group_with_no_data_types(fulcra_client):
 
         # Nothing is shared, so any data request must be denied.
         participant = fulcra_client.group_participant(group_id, participant_id)
-        with pytest.raises(HTTPError):
+        with pytest.raises(FulcraAPIError):
             participant.metric_samples(
                 start_time="2024-01-24 00:00:00-08:00",
                 end_time="2024-01-25 00:00:00-08:00",

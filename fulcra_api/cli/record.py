@@ -1,11 +1,11 @@
 import json
 from typing import TextIO
-from urllib.error import HTTPError
 
 import click
 
 from fulcra_api import records as records_lib
 from fulcra_api.core import FulcraAPI
+from fulcra_api.exceptions import FulcraAPIError, FulcraHTTPError
 
 from .utils import error_message, pass_fulcra_api, requires_auth, resolve_data_type
 
@@ -285,8 +285,8 @@ def record(
             )
         except records_lib.SchemaNotFoundError as exc:
             raise click.ClickException(f"{exc} Use --no-validate to skip validation")
-        except HTTPError as exc:
-            if exc.code == 422:
+        except FulcraAPIError as exc:
+            if exc.status_code == 422:
                 raise click.ClickException(
                     f"The record was rejected: {error_message(exc)}"
                 )
@@ -304,9 +304,10 @@ def record(
         )
         click.echo(f"Upload ID: {result['upload_id']}")
 
-    except HTTPError as exc:
-        error_body = exc.read().decode("utf-8")
-        raise click.ClickException(f"Failed to record data: {exc}\n{error_body}")
+    except FulcraHTTPError as exc:
+        raise click.ClickException(
+            f"Failed to record data: {error_message(exc)}"
+        ) from exc
 
 
 @click.command("delete", short_help="Delete records for a data type")
@@ -423,8 +424,8 @@ def delete_records(
                     for idx, msg, _ in errors:
                         error_msg += f"  Record {idx + 1}: {msg}\n"
                     raise click.ClickException(error_msg)
-            except HTTPError as exc:
-                if exc.code == 404:
+            except FulcraHTTPError as exc:
+                if isinstance(exc, FulcraAPIError) and exc.status_code == 404:
                     raise click.ClickException(
                         f"Schema not found for DeletedRecord/{data_type['api_version']}. "
                         "Use --no-validate to skip validation"
@@ -449,6 +450,7 @@ def delete_records(
         )
         click.echo(f"Upload ID: {upload_id}")
 
-    except HTTPError as exc:
-        error_body = exc.read().decode("utf-8")
-        raise click.ClickException(f"Failed to delete records: {exc}\n{error_body}")
+    except FulcraHTTPError as exc:
+        raise click.ClickException(
+            f"Failed to delete records: {error_message(exc)}"
+        ) from exc
