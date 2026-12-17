@@ -2,7 +2,7 @@
 
 import datetime
 import io
-import webbrowser
+import time
 from typing import Any, Dict, List, Optional, Tuple, TypeVar, Union
 
 import httpx
@@ -11,14 +11,12 @@ import jsonschema
 from ..exceptions import (
     FulcraAuthError,
 )
+from ..oidc import DEVICE_CODE_GRANT, FormPost, Sleep
 from ._access import FulcraDataFrameMixin
 from ._base import FulcraAPIBase
 from ._common import (
     DEFAULT_TIMEOUT,
-    HTML,
     UNSET,
-    display,
-    is_notebook,
 )
 from ._group_participant import FulcraGroupParticipant
 from ._transport import (
@@ -42,6 +40,8 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
     making calls, and loading data.
     """
 
+    http_client: httpx.Client
+
     def _default_http_client(self) -> httpx.Client:
         return httpx.Client(timeout=DEFAULT_TIMEOUT, follow_redirects=True)
 
@@ -52,7 +52,7 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
         Each failed request's error is thrown into the steps, which can handle
         it or let it propagate.
         """
-        response: Optional[httpx.Response] = None
+        response: Any = None  # the last step's response (None for a Sleep)
         error: Optional[Exception] = None
         while True:
             try:
@@ -60,13 +60,18 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
             except StopIteration as done:
                 return done.value
             response, error = None, None
+            if isinstance(step, Sleep):
+                time.sleep(step.seconds)
+                continue
             try:
                 response = self._perform(step)
             except Exception as exc:
                 error = exc
 
-    def _perform(self, step: Union[Request, Upload]) -> httpx.Response:
+    def _perform(self, step: Union[Request, Upload, FormPost]) -> httpx.Response:
         """Send one request, refreshing the token as needed, and check it."""
+        if isinstance(step, FormPost):
+            return self._post_form(step)
         if isinstance(step, Upload):
             response = self._send(self._prepare_upload(step))
         else:
@@ -92,6 +97,16 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
         except httpx.RequestError as exc:
             raise transport_error(exc, prepared.url, prepared.method) from exc
 
+    def _post_form(self, step: FormPost) -> httpx.Response:
+        try:
+            response = self.http_client.request(
+                **self.oidc.form_request(step.url, step.form)
+            )
+        except httpx.RequestError as exc:
+            raise transport_error(exc, step.url, "POST") from exc
+        self.oidc.check_form_response(response)
+        return response
+
     def get_token(
         self, device_code: str
     ) -> Tuple[Optional[str], Optional[datetime.datetime], Optional[str]]:
@@ -101,9 +116,8 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
         """
 
         try:
-            creds = self.oidc.get_token(
-                "urn:ietf:params:oauth:grant-type:device_code",
-                {"device_code": device_code},
+            creds = self._run(
+                self.oidc.token_steps(DEVICE_CODE_GRANT, {"device_code": device_code})
             )
             return (
                 creds.access_token,
@@ -112,103 +126,6 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
             )
         except Exception:
             return (None, None, None)
-
-    def authorize(self):
-        """
-        Request a device token, then prompt the user to authorize it.
-
-        This uses the Device Authorization workflow, which requires the user
-        to visit a link and confirm that the code shown on the screen matches.
-
-        This function will attempt to open the link in a new browwser tab (using
-        `webbrowser` module); it will also be either `print()`ed out (or `display()`ed
-        out if run inside Jupyter).
-
-        The function will wait until the user visits the page and authentiactes, or
-        until a specified time has passed.
-
-        Raises an exception on failure.
-
-        Examples:
-
-        >>> fulcra.authorize()
-        Use your browser to log in to Fulcra.  If the tab does not open
-        automatically, visit this URL to authenticate:
-        https://fulcra.us.auth0.com/activate?user_code=SJZC-GRBW
-
-        When the authorization succeeds, the following will be displayed:
-
-        ```
-        Authorization succeeded.
-        ```
-        """
-        if (
-            self.fulcra_credentials is not None
-            and not self.fulcra_credentials.is_expired()
-        ):
-            if is_notebook:
-                display(HTML("<p>Your access token is still valid.</p>"))
-            else:
-                print("Your access token is still valid.")
-            return
-
-        def prompt(device_code: str, uri: str, code: str):
-            webbrowser.open_new_tab(uri)
-            if is_notebook:
-                display(
-                    HTML(
-                        f'<a href="{uri}" target="_blank">'
-                        + "Use your browser to log in to Fulcra.  If "
-                        + " the tab does not open automatically, click here to "
-                        + "log in to Fulcra.</a>  The code displayed will "
-                        + f"be: <b>{code}</b><p>After you have authorized, "
-                        + "close the browser tab.</p>"
-                    )
-                )
-            else:
-                print(f"""
-                Use your browser to log in to Fulcra.  If the tab does not open
-                automatically, visit this URL to authenticate: {uri}
-                """)
-
-        try:
-            self.fulcra_credentials = self.oidc.authorize_via_device_flow(
-                prompt_callback=prompt
-            )
-            if is_notebook:
-                display(HTML("Authorization succeeded."))
-            else:
-                print("Authorization succeeded.")
-        except Exception as exc:
-            raise Exception("Authorization failed. Re-run these calls") from exc
-
-    def authorize_with_authorization_code(self, code: str, redirect_uri: str):
-        """
-        Exchanges an authorization code for an access token, refresh token,
-        and ID token.
-
-        This method should be called after the user has been redirected back
-        to your application's `redirect_uri` with an authorization `code`.
-
-        Params:
-            code: The authorization code received from Auth0.
-            redirect_uri: The same `redirect_uri` that was used when requesting
-                          the authorization code.
-
-        Raises:
-            Exception: If the token exchange fails.
-        """
-        try:
-            self.fulcra_credentials = self.oidc.authorize_via_authorization_code_flow(
-                code, redirect_uri
-            )
-            if is_notebook:
-                display(HTML("Authorization succeeded using authorization code."))
-            else:
-                print("Authorization succeeded using authorization code.")
-        except Exception as exc:
-            self.fulcra_credentials = None
-            raise Exception("Failed to exchange authorization code for token.") from exc
 
     def refresh_access_token(self) -> bool:
         """
@@ -249,18 +166,18 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
             self._exchange_refresh_token()
             return
 
-        held_token = self.fulcra_credentials.access_token
+        held_token = self._logged_in().access_token
         with self.credentials_store.lock():
             if self._adopt_stored_credentials(
                 self.credentials_store.load(), held_token
             ):
                 return
             self._exchange_refresh_token()
-            self.credentials_store.save(self.fulcra_credentials)
+            self.credentials_store.save(self._logged_in())
 
     def _exchange_refresh_token(self):
         self._accept_refreshed_credentials(
-            self.oidc.refresh_credentials(self.fulcra_credentials)
+            self.oidc.refresh_credentials(self._logged_in())
         )
 
     def refresh_if_expiring(self):
@@ -275,7 +192,7 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
         try:
             self.refresh_credentials()
         except FulcraAuthError:
-            if self.fulcra_credentials.is_expired():
+            if self._logged_in().is_expired():
                 raise
 
     def fulcra_api(

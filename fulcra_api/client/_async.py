@@ -5,9 +5,8 @@ from typing import Any, List, Optional, TypeVar, Union
 
 import httpx
 
-from ..credentials import FulcraCredentials
 from ..exceptions import FulcraAuthError
-from ..oidc import TOKEN_REQUEST_TIMEOUT, Sleep
+from ..oidc import TOKEN_REQUEST_TIMEOUT, FormPost, Sleep
 from ._access import FulcraDataAccessMixin
 from ._base import FulcraAPIBase
 from ._common import DEFAULT_TIMEOUT
@@ -40,13 +39,16 @@ class AsyncFulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
     `files`, `groups`, `records`, `shares`, `tags`, `user` and `webhooks`.
     Of the data-access methods it has those returning plain data
     (`metric_time_series_rows`, `sleep_agg_rows`, `metric_samples`,
-    `calendars`, ...), not those returning a pandas DataFrame. Logging in
-    isn't available yet: authorize with `FulcraAPI`, then pass its
-    `fulcra_credentials` (or a `credentials_store`) here.
+    `calendars`, ...), not those returning a pandas DataFrame. It logs in
+    as `FulcraAPI` does (`await fulcra.authorize()`, or
+    `authorize_with_authorization_code`), or takes the credentials of one
+    that has.
 
     Concurrent requests that find the access token expiring share a single
     refresh.
     """
+
+    http_client: httpx.AsyncClient
 
     def __init__(self, *args: Any, **kwargs: Any):
         self._owns_http_client = kwargs.get("http_client") is None
@@ -57,7 +59,8 @@ class AsyncFulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
         return httpx.AsyncClient(timeout=DEFAULT_TIMEOUT, follow_redirects=True)
 
     def _oidc_http_client(self) -> httpx.Client:
-        # `self.oidc`'s login methods block; they get a client of their own.
+        # `self.oidc`'s own login methods block; they get a client of their
+        # own. This client's logins run on its async one.
         return httpx.Client(timeout=TOKEN_REQUEST_TIMEOUT)
 
     async def aclose(self) -> None:
@@ -80,7 +83,7 @@ class AsyncFulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
         Each failed request's error is thrown into the steps, which can handle
         it or let it propagate.
         """
-        response: Optional[httpx.Response] = None
+        response: Any = None  # the last step's response (None for a Sleep)
         error: Optional[Exception] = None
         while True:
             try:
@@ -88,13 +91,18 @@ class AsyncFulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
             except StopIteration as done:
                 return done.value
             response, error = None, None
+            if isinstance(step, Sleep):
+                await asyncio.sleep(step.seconds)
+                continue
             try:
                 response = await self._perform(step)
             except Exception as exc:
                 error = exc
 
-    async def _perform(self, step: Union[Request, Upload]) -> httpx.Response:
+    async def _perform(self, step: Union[Request, Upload, FormPost]) -> httpx.Response:
         """Send one request, refreshing the token as needed, and check it."""
+        if isinstance(step, FormPost):
+            return await self._post_form(step)
         if isinstance(step, Upload):
             prepared = self._prepare_upload(step)
             prepared.content = _async_content(prepared.content)
@@ -116,7 +124,7 @@ class AsyncFulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
                 # wrong local clock): refresh it and try once more, unless a
                 # concurrent request already has.
                 async with self._refresh_lock:
-                    if self.fulcra_credentials.access_token == sent_token:
+                    if self._logged_in().access_token == sent_token:
                         await self._refresh_credentials()
                 response = await self._send(self._prepare(step))
         check_response(response)
@@ -127,6 +135,16 @@ class AsyncFulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
             return await self.http_client.request(**prepared.send_kwargs())
         except httpx.RequestError as exc:
             raise transport_error(exc, prepared.url, prepared.method) from exc
+
+    async def _post_form(self, step: FormPost) -> httpx.Response:
+        try:
+            response = await self.http_client.request(
+                **self.oidc.form_request(step.url, step.form)
+            )
+        except httpx.RequestError as exc:
+            raise transport_error(exc, step.url, "POST") from exc
+        self.oidc.check_form_response(response)
+        return response
 
     async def fulcra_api(
         self,
@@ -206,7 +224,7 @@ class AsyncFulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
             try:
                 await self._refresh_credentials()
             except FulcraAuthError:
-                if self.fulcra_credentials.is_expired():
+                if self._logged_in().is_expired():
                     raise
 
     async def _refresh_credentials(self) -> None:
@@ -217,7 +235,7 @@ class AsyncFulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
 
         # The store's lock is a file lock other processes share: wait for it,
         # and read and write the file, off the event loop.
-        held_token = self.fulcra_credentials.access_token
+        held_token = self._logged_in().access_token
         lock = self.credentials_store.lock()
         await asyncio.to_thread(lock.__enter__)
         try:
@@ -225,9 +243,7 @@ class AsyncFulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
             if self._adopt_stored_credentials(stored, held_token):
                 return
             await self._exchange_refresh_token()
-            await asyncio.to_thread(
-                self.credentials_store.save, self.fulcra_credentials
-            )
+            await asyncio.to_thread(self.credentials_store.save, self._logged_in())
         except BaseException as exc:
             if not await asyncio.to_thread(
                 lock.__exit__, type(exc), exc, exc.__traceback__
@@ -237,35 +253,8 @@ class AsyncFulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
             await asyncio.to_thread(lock.__exit__, None, None, None)
 
     async def _exchange_refresh_token(self) -> None:
-        steps = self.oidc.refresh_steps(self.fulcra_credentials)
-        result: Optional[FulcraCredentials] = None
-        error: Optional[Exception] = None
-        while True:
-            try:
-                step = steps.throw(error) if error is not None else steps.send(result)
-            except StopIteration as done:
-                self._accept_refreshed_credentials(done.value)
-                return
-            result, error = None, None
-            if isinstance(step, Sleep):
-                await asyncio.sleep(step.seconds)
-                continue
-            try:
-                result = await self._get_token(step.grant_type, step.payload)
-            except Exception as exc:
-                error = exc
-
-    async def _get_token(self, grant_type: str, payload: dict) -> FulcraCredentials:
-        """Fetch a token from /oauth/token (see `FulcraOIDCProvider.get_token`)."""
-        url, form = self.oidc.token_request(grant_type, payload)
-        try:
-            response = await self.http_client.request(
-                **self.oidc.form_request(url, form)
-            )
-        except httpx.RequestError as exc:
-            raise transport_error(exc, url, "POST") from exc
-        return self.oidc.credentials_from_token_response(
-            self.oidc.form_response_body(response)
+        self._accept_refreshed_credentials(
+            await self._run(self.oidc.refresh_steps(self._logged_in()))
         )
 
 

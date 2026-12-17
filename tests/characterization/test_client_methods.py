@@ -2,6 +2,7 @@
 transport behavior under them (errors, token refresh, retry on 401)."""
 
 import datetime
+import inspect
 import io
 
 import httpx
@@ -1276,4 +1277,112 @@ NAMESPACE_CASES = [
 @pytest.mark.parametrize("kind", ["sync", "async"])
 @pytest.mark.parametrize("case", NAMESPACE_CASES, ids=case_ids(NAMESPACE_CASES))
 def test_namespaces(case, kind, run_case):
+    run_case(case, kind)
+
+
+# --- logging in: the device flow (polling, with its waits) and the
+# authorization-code exchange.
+
+DEVICE_CODE_ENDPOINT = (
+    "POST",
+    "/oauth/device/code",
+    {
+        "device_code": "device-1",
+        "verification_uri_complete": "https://fulcra.us.auth0.com/activate?user_code=ABCD-EFGH",
+        "user_code": "ABCD-EFGH",
+        "expires_in": 900,
+        "interval": 5,
+    },
+)
+LOGIN_TOKEN = {
+    "access_token": REFRESHED_TOKEN,
+    "expires_in": 3600,
+    "refresh_token": "refresh-2",
+}
+
+
+def logged_out(api, server):
+    api.fulcra_credentials = None
+
+
+def and_credentials(result):
+    """A login's result, then the credentials it left the client with: as a
+    coroutine when the login is one."""
+
+    def credentials(api):
+        creds = api.fulcra_credentials
+        return None if creds is None else [creds.access_token, creds.refresh_token]
+
+    def call(api):
+        if inspect.isawaitable(outcome := result(api)):
+
+            async def finish():
+                await outcome
+                return credentials(api)
+
+            return finish()
+        return credentials(api)
+
+    return call
+
+
+def pending(error):
+    return httpx.Response(403, json={"error": error, "error_description": error})
+
+
+AUTH_CASES = [
+    Case(
+        "authorize_device_flow",
+        and_credentials(lambda api: api.authorize()),
+        [
+            DEVICE_CODE_ENDPOINT,
+            (
+                "POST",
+                "/oauth/token",
+                Sequence(pending("authorization_pending"), 429, LOGIN_TOKEN),
+            ),
+        ],
+        setup=logged_out,
+    ),
+    Case(
+        "authorize_device_flow_denied",
+        lambda api: api.authorize(),
+        [DEVICE_CODE_ENDPOINT, ("POST", "/oauth/token", pending("access_denied"))],
+        setup=logged_out,
+    ),
+    Case(
+        "authorize_still_valid",
+        and_credentials(lambda api: api.authorize()),
+        [],
+    ),
+    Case(
+        "authorize_with_authorization_code",
+        and_credentials(
+            lambda api: api.authorize_with_authorization_code(
+                "code-1", "https://example.com/callback"
+            )
+        ),
+        [("POST", "/oauth/token", LOGIN_TOKEN)],
+        setup=logged_out,
+    ),
+    Case(
+        "authorize_with_authorization_code_rejected",
+        lambda api: api.authorize_with_authorization_code(
+            "code-1", "https://example.com/callback"
+        ),
+        [
+            (
+                "POST",
+                "/oauth/token",
+                httpx.Response(403, json={"error": "invalid_grant"}),
+            )
+        ],
+        setup=logged_out,
+    ),
+]
+
+
+@pytest.mark.parametrize("kind", ["sync", "async"])
+@pytest.mark.parametrize("case", AUTH_CASES, ids=case_ids(AUTH_CASES))
+def test_logging_in(case, kind, run_case):
     run_case(case, kind)
