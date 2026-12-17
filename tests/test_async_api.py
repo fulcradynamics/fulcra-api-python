@@ -8,6 +8,7 @@ is covered by the characterization tests, which run on both.
 
 import asyncio
 import base64
+import io
 import json
 import time
 
@@ -180,3 +181,31 @@ def test_unauthenticated_requests_skip_the_token():
     api = client(handler, None)
     assert asyncio.run(api.fulcra_api("/public", authenticated=False)) == b"ok"
     assert "authorization" not in seen[0].headers
+
+
+def test_a_file_is_uploaded_in_chunks_off_the_event_loop():
+    from fulcra_api.client import _async
+
+    size = 3 * _async.UPLOAD_CHUNK_SIZE + 5
+    received = {}
+
+    class CountingFile(io.BytesIO):
+        reads = 0
+
+        def read(self, n=-1):
+            CountingFile.reads += 1
+            return super().read(n)
+
+    async def handler(request):
+        if request.url.host == "upload.example":
+            body = await request.aread()
+            received.update(size=len(body), length=request.headers["content-length"])
+            return httpx.Response(200)
+        return httpx.Response(200, json={"url": "https://upload.example/x"})
+
+    api = client(handler, FulcraCredentials(access_token=make_jwt(3600)))
+    data = CountingFile(b"x" * size)
+    asyncio.run(api.files.upload(data, "application/octet-stream", size, "/big.bin"))
+
+    assert received == {"size": size, "length": str(size)}
+    assert CountingFile.reads == 5  # four chunks, then the empty read at the end

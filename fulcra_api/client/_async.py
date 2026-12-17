@@ -35,8 +35,8 @@ class AsyncFulcraAPI(FulcraAPIBase):
 
     It offers the low-level `fulcra_api`, what needs no IO
     (`get_fulcra_userid`, token claims, ...), `data_updates`, and the
-    namespaces both clients share: `records`, `catalog`, `groups`, `shares`,
-    `tags`, `user` and `webhooks` so far, with the rest joining as they are
+    namespaces both clients share: `records`, `catalog`, `files`, `groups`,
+    `shares`, `tags`, `user` and `webhooks` so far, with the rest joining as they are
     rewritten. Logging in isn't available yet:
     authorize with `FulcraAPI`, then pass its `fulcra_credentials` (or a
     `credentials_store`) here.
@@ -93,7 +93,9 @@ class AsyncFulcraAPI(FulcraAPIBase):
     async def _perform(self, step: Union[Request, Upload]) -> httpx.Response:
         """Send one request, refreshing the token as needed, and check it."""
         if isinstance(step, Upload):
-            response = await self._send(self._prepare_upload(step))
+            prepared = self._prepare_upload(step)
+            prepared.content = _async_content(prepared.content)
+            response = await self._send(prepared)
         else:
             # Refresh our access token if it's expired or about to be
             if step.authenticated:
@@ -262,3 +264,19 @@ class AsyncFulcraAPI(FulcraAPIBase):
         return self.oidc.credentials_from_token_response(
             self.oidc.form_response_body(response)
         )
+
+
+UPLOAD_CHUNK_SIZE = 1024 * 1024
+
+
+def _async_content(content: Any) -> Any:
+    """Content an `httpx.AsyncClient` can send. It refuses a (blocking) file
+    object, so that is sent in chunks, each read off the event loop."""
+    if not hasattr(content, "read"):
+        return content
+
+    async def chunks():
+        while chunk := await asyncio.to_thread(content.read, UPLOAD_CHUNK_SIZE):
+            yield chunk
+
+    return chunks()

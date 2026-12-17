@@ -4,7 +4,6 @@ import datetime
 import io
 import json
 import webbrowser
-from pathlib import PurePosixPath
 from typing import Any, Dict, List, Optional, Tuple, TypeVar, Union
 
 import httpx
@@ -1266,23 +1265,12 @@ class FulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
         fulcra_userid: str | None = None,
         base_name: str | None = None,
     ) -> dict:
-        params = {"path": path, "state": state}
-        if fulcra_userid:
-            params["fulcra_userid"] = fulcra_userid
-        if base_name:
-            params["name"] = base_name
-
-        resp = self.fulcra_api("/input/v1/file_upload", query=params)
-        return json.loads(resp)
+        return self.files.list(path, state, fulcra_userid, base_name)
 
     def get_file_by_version(
         self, version_id: str, fulcra_userid: str | None = None
     ) -> dict:
-        params = {}
-        if fulcra_userid:
-            params["fulcra_userid"] = fulcra_userid
-        resp = self.fulcra_api(f"/input/v1/file_upload/{version_id}", query=params)
-        return json.loads(resp)
+        return self.files.get_version(version_id, fulcra_userid)
 
     def resolve_filepath(
         self,
@@ -1292,96 +1280,26 @@ class FulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
         include_deleted: bool = False,
     ) -> list[dict]:
         """Take a fully qualified file path and resolve it to the resource definition"""
-        p = PurePosixPath(filepath)
-
-        path = p.parent
-        name = p.name
-
-        if all_versions:
-            state = "uploaded,archived"
-        else:
-            state = "uploaded"
-
-        if include_deleted:
-            state += ",deleted"
-
-        params = {"path": str(path), "name": str(name), "state": state}
-        if fulcra_userid:
-            params["fulcra_userid"] = fulcra_userid
-
-        resp = self.fulcra_api(
-            "/input/v1/file_upload",
-            query=params,
+        return self.files.resolve(
+            filepath, all_versions, fulcra_userid, include_deleted
         )
-
-        rbody = json.loads(resp)
-
-        if all_versions:
-            files = sorted(rbody["files"], key=lambda d: d["uploaded_at"], reverse=True)
-
-            # If there's no files or current versions, it doesn't exist
-            if (
-                len(files) == 0 or files[0]["state"] != "uploaded"
-            ) and not include_deleted:
-                raise Exception(f"File not found in Fulcra: {filepath}")
-        else:
-            files = rbody["files"]
-
-            if len(files) == 0:
-                raise Exception(f"File not found in Fulcra: {filepath}")
-
-        return files
 
     def upload_file(
         self, data: io.BufferedReader, file_type: str, file_size: int, filepath: str
     ) -> dict:
-        path = PurePosixPath(filepath)
-
-        file_info = {
-            "content_length": file_size,
-            "content_type": file_type,
-            "name": str(path.name),
-            "path": str(path.parent),
-        }
-
-        # make request to create upload
-        resp = self.fulcra_api(
-            "/input/v1/file_upload",
-            data=file_info,
-            method="POST",
-        )
-
-        r = json.loads(resp)
-
-        # get our url back and upload data to it
-        self._run(single(Upload(r["url"], data, file_type, file_size)))
-
-        return r
+        return self.files.upload(data, file_type, file_size, filepath)
 
     def download_file(
         self, file_id: str, fulcra_userid: str | None = None
     ) -> httpx.Response:
         """download a file and return the file object"""
-
-        params = {}
-        if fulcra_userid:
-            params["fulcra_userid"] = fulcra_userid
-
-        resp = self.fulcra_api(
-            f"/input/v1/file_upload/{file_id}/download",
-            query=params,
-            return_http_response=True,
-        )
-
-        return resp
+        return self.files.download(file_id, fulcra_userid)
 
     def delete_file(self, file_id: str):
-        self.fulcra_api(f"/input/v1/file_upload/{file_id}", method="DELETE")
+        self.files.delete(file_id)
 
     def restore_file(self, file_id: str):
-        return json.loads(
-            self.fulcra_api(f"/input/v1/file_upload/{file_id}/restore", method="POST")
-        )
+        return self.files.restore(file_id)
 
     def get_groups(self, subscribed_only: bool = False) -> List[dict]:
         """
