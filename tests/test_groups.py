@@ -70,14 +70,7 @@ def test_group_participant_v1_params():
     client = offline_client()
     participant = client.group_participant("gid-123", "pid-456")
 
-    captured = {}
-
-    def fake_fulcra_api(url_path, method="GET", query=None, **kwargs):
-        captured["path"] = url_path
-        captured["query"] = query
-        return b"[]"
-
-    client.fulcra_api = fake_fulcra_api
+    captured = capture_request(client, b"[]")
 
     participant.moment_annotations("2026-07-01", "2026-07-02")
     assert captured["path"] == "/data/v1alpha1/event/MomentAnnotation"
