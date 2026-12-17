@@ -178,7 +178,8 @@ def test_create_metric_sets_scale_and_value_map():
     )
 
     assert captured["data"]["record_spec"]["scale"] == {"min": 0, "max": 10, "step": 1}
-    assert captured["data"]["record_spec"]["value_map"] == {0: "off", 1: "on"}
+    # JSON object keys are strings on the wire
+    assert captured["data"]["record_spec"]["value_map"] == {"0": "off", "1": "on"}
 
 
 def test_create_metric_combines_all_record_spec_fields():
@@ -201,7 +202,7 @@ def test_create_metric_combines_all_record_spec_fields():
         "unit": "count",
         "aggregation": "discrete",
         "scale": {"min": 0, "max": 5, "step": 1},
-        "value_map": {0: "none"},
+        "value_map": {"0": "none"},  # JSON object keys are strings on the wire
         "schema": json.dumps({"properties": {"note": {"type": "string"}}}),
     }
 

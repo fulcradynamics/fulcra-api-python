@@ -7,7 +7,7 @@ value returned or the exception raised, with a golden file under `golden/`.
 
 The point is to pin down behavior at the HTTP boundary, not at internal
 methods like `fulcra_api()`, so the goldens stay valid while the client is
-restructured underneath (sans-IO core, sync and async clients, sub-clients).
+restructured underneath (sans-IO core, sync and async clients, namespaces).
 A diff in a golden file is a behavior change; regenerate the files with
 `--update-golden` only when the change is intended, and review the diff.
 """

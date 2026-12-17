@@ -18,7 +18,6 @@ from uuid import UUID, uuid4
 import jsonschema
 import jsonschema.exceptions
 
-from fulcra_api import records
 from fulcra_api.exceptions import FulcraAPIError, FulcraHTTPError
 from fulcra_api.record_validation import is_unknown_fields_error, unknown_fields
 
@@ -305,7 +304,7 @@ def _find_message(
             "fulcra_userid": user,
         }
         try:
-            found = records.get_records(source, entry, now - REPLY_LOOKBACK, now)
+            found = source.records.get(entry, now - REPLY_LOOKBACK, now)
         except FulcraHTTPError:
             unread.append(channel)
             continue

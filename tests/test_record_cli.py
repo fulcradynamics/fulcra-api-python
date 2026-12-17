@@ -5,30 +5,23 @@ from click.testing import CliRunner
 
 from fulcra_api.cli.record import record
 
-from .conftest import offline_client
+from .conftest import fake_backend, offline_client
 
 TYPE_UUID = "3982a39a-ed7b-444b-b54d-90134ac46309"
 
 
-def _client(entry):
-    """An offline client that resolves to `entry` and captures the upload."""
+def _client(entry, schema=None):
+    """An offline client that resolves to `entry` and captures the upload.
+
+    The fake backend serves `schema` for every type; the default accepts any
+    record.
+    """
     client = offline_client()
     client.get_fulcra_userid = lambda: "me"
     client.resolve_data_type = lambda *a, **k: [entry]
-    client.validate_records = lambda *a, **k: []
-    sent = {}
-
-    def fake_record(data_type, records, api_version, delivery=None):
-        sent.update(
-            data_type=data_type,
-            records=records,
-            api_version=api_version,
-            delivery=delivery,
-        )
-        return {"upload_id": "upload-1"}
-
-    client.record_data_type = fake_record
-    return client, sent
+    backend = fake_backend(client)
+    backend.default_schema = schema if schema is not None else {}
+    return client, backend.sent
 
 
 def _entry(id, api_version, record_type):
@@ -200,7 +193,6 @@ def test_value_with_file_is_still_refused():
 # --- checks before the upload -----------------------------------------------
 # These run the real validate_records against a stubbed schema.
 
-from fulcra_api.core import FulcraAPI  # noqa: E402
 
 from .test_record_validation import EVENT_SCHEMA  # noqa: E402
 
@@ -208,10 +200,7 @@ START = "2026-09-25T12:00:00Z"
 
 
 def _validating_client(entry=None, schema=EVENT_SCHEMA):
-    client, sent = _client(entry or _entry(USER_TYPE, "v1", "event"))
-    client.validate_records = FulcraAPI.validate_records.__get__(client)
-    client.v1_catalog_schema = lambda data_type, api_version: schema
-    return client, sent
+    return _client(entry or _entry(USER_TYPE, "v1", "event"), schema)
 
 
 def test_undeclared_field_warns_and_still_uploads():
