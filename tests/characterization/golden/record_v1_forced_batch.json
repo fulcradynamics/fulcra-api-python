@@ -1,0 +1,31 @@
+{
+  "requests": [
+    {
+      "body": {
+        "ends_with_newline": true,
+        "jsonl": [
+          {
+            "repo": "a"
+          }
+        ]
+      },
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "content-type": "application/x-jsonl",
+        "user-agent": "<client user agent>"
+      },
+      "method": "POST",
+      "query": [
+        "api_version=v1"
+      ],
+      "url": "https://api.fulcradynamics.com/ingest/v1/record/Event/eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
+    }
+  ],
+  "result": {
+    "data_type": "Event/eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+    "delivery": "batch",
+    "record_count": 1,
+    "upload_id": "up-1",
+    "warnings": []
+  }
+}

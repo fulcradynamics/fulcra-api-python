@@ -1,0 +1,24 @@
+{
+  "requests": [
+    {
+      "body": {
+        "ends_with_newline": true,
+        "jsonl": [
+          {
+            "k": 1
+          }
+        ]
+      },
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "content-type": "application/x-jsonl",
+        "user-agent": "<client user agent>"
+      },
+      "method": "POST",
+      "url": "https://api.fulcradynamics.com/p"
+    }
+  ],
+  "result": {
+    "repr": "b'{}'"
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "requests": [
+    {
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "user-agent": "<client user agent>"
+      },
+      "method": "GET",
+      "url": "https://api.fulcradynamics.com/data/v1/catalog/Event/eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee/v1/schema"
+    }
+  ],
+  "result": [
+    [
+      1,
+      "'repo' is a required property",
+      {
+        "validation_error": "'repo' is a required property"
+      }
+    ],
+    [
+      1,
+      "'x' is not of type 'number' (path: seconds)",
+      {
+        "validation_error": "'x' is not of type 'number'"
+      }
+    ],
+    [
+      2,
+      "field 'extra' is not part of this data type and would be dropped; its fields are: end_time, id, repo, seconds, sources, start_time, tags",
+      {
+        "validation_error": "Additional properties are not allowed ('extra' was unexpected)"
+      }
+    ]
+  ]
+}

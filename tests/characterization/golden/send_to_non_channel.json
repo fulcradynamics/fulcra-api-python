@@ -1,0 +1,24 @@
+{
+  "raises": {
+    "message": "Event/c0c0c0c0-0000-4000-8000-000000000001 isn't a connect-our-agents channel: it has no id, kind, sender field.",
+    "type": "ValueError"
+  },
+  "requests": [
+    {
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "user-agent": "<client user agent>"
+      },
+      "method": "GET",
+      "url": "https://api.fulcradynamics.com/user/v1/datashare"
+    },
+    {
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "user-agent": "<client user agent>"
+      },
+      "method": "GET",
+      "url": "https://api.fulcradynamics.com/data/v1/catalog/Event/c0c0c0c0-0000-4000-8000-000000000001/v1/schema"
+    }
+  ]
+}

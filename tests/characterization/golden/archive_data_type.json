@@ -1,0 +1,21 @@
+{
+  "requests": [
+    {
+      "body": {
+        "json": {
+          "deprecated": true
+        }
+      },
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "content-type": "application/json",
+        "user-agent": "<client user agent>"
+      },
+      "method": "PUT",
+      "url": "https://api.fulcradynamics.com/input/v1/data_type/Event/eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
+    }
+  ],
+  "result": {
+    "id": "Event/eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
+  }
+}

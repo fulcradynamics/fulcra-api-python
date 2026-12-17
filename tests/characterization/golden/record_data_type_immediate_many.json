@@ -1,0 +1,7 @@
+{
+  "raises": {
+    "message": "Immediate delivery takes exactly one record; got 2.",
+    "type": "ValueError"
+  },
+  "requests": []
+}

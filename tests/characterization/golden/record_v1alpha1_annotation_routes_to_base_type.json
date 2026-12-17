@@ -1,0 +1,42 @@
+{
+  "requests": [
+    {
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "user-agent": "<client user agent>"
+      },
+      "method": "GET",
+      "url": "https://api.fulcradynamics.com/data/v1/catalog/NumericAnnotation/FFFFFFFF-FFFF-4FFF-8FFF-FFFFFFFFFFFF/v1alpha1/schema"
+    },
+    {
+      "body": {
+        "ends_with_newline": true,
+        "jsonl": [
+          {
+            "sources": [
+              "com.fulcradynamics.annotation.ffffffff-ffff-4fff-8fff-ffffffffffff"
+            ],
+            "value": 3
+          }
+        ]
+      },
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "content-type": "application/x-jsonl",
+        "user-agent": "<client user agent>"
+      },
+      "method": "POST",
+      "query": [
+        "api_version=v1alpha1"
+      ],
+      "url": "https://api.fulcradynamics.com/ingest/v1/record/NumericAnnotation"
+    }
+  ],
+  "result": {
+    "data_type": "NumericAnnotation",
+    "delivery": "batch",
+    "record_count": 1,
+    "upload_id": "up-1",
+    "warnings": []
+  }
+}
