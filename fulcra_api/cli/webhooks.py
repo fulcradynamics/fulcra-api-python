@@ -1,9 +1,9 @@
 import json
-from urllib.error import HTTPError
 
 import click
 
 from fulcra_api.core import FulcraAPI
+from fulcra_api.exceptions import FulcraHTTPError
 
 from .utils import (
     error_message,
@@ -33,7 +33,7 @@ def list_webhooks(fulcra_api: FulcraAPI):
     """
     try:
         results = fulcra_api.get_webhooks()
-    except HTTPError as exc:
+    except FulcraHTTPError as exc:
         raise click.ClickException(error_message(exc)) from exc
     for subscription in results:
         click.echo(json.dumps(subscription))
@@ -54,7 +54,7 @@ def events(fulcra_api: FulcraAPI):
     """
     try:
         results = fulcra_api.get_webhook_events()
-    except HTTPError as exc:
+    except FulcraHTTPError as exc:
         raise click.ClickException(error_message(exc)) from exc
     for event in results:
         click.echo(json.dumps(event))
@@ -90,7 +90,7 @@ def create(fulcra_api: FulcraAPI, url, event, arguments, secret):
         body["secret"] = secret
     try:
         result = fulcra_api.create_webhook(body)
-    except (HTTPError, ValueError) as exc:
+    except (FulcraHTTPError, ValueError) as exc:
         raise click.ClickException(error_message(exc)) from exc
     click.echo(json.dumps(result))
 
@@ -110,7 +110,7 @@ def update(fulcra_api: FulcraAPI, webhook_id, secret):
     """
     try:
         result = fulcra_api.update_webhook(webhook_id, {"secret": secret})
-    except (HTTPError, ValueError) as exc:
+    except (FulcraHTTPError, ValueError) as exc:
         raise click.ClickException(error_message(exc)) from exc
     click.echo(json.dumps(result))
 
@@ -131,7 +131,7 @@ def rotate_secret(fulcra_api: FulcraAPI, webhook_id):
     """
     try:
         result = fulcra_api.rotate_webhook_secret(webhook_id)
-    except HTTPError as exc:
+    except FulcraHTTPError as exc:
         raise click.ClickException(error_message(exc)) from exc
     click.echo(json.dumps(result))
 
@@ -147,6 +147,6 @@ def delete(fulcra_api: FulcraAPI, webhook_id):
     """
     try:
         fulcra_api.delete_webhook(webhook_id)
-    except HTTPError as exc:
+    except FulcraHTTPError as exc:
         raise click.ClickException(error_message(exc)) from exc
     click.echo(f"Webhook {webhook_id} deleted successfully")

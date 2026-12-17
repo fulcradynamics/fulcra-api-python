@@ -1,12 +1,12 @@
 import json
 from datetime import datetime
 from typing import List, Optional, Tuple
-from urllib.error import HTTPError
 
 import click
 
 from fulcra_api import data_type_management, records
 from fulcra_api.core import FulcraAPI
+from fulcra_api.exceptions import FulcraAPIError, FulcraHTTPError
 
 from .utils import (
     error_message,
@@ -32,7 +32,7 @@ def list_calendars(fulcra_api: FulcraAPI):
 
     try:
         results = fulcra_api.calendars()
-    except HTTPError as exc:
+    except FulcraHTTPError as exc:
         raise click.ClickException(error_message(exc))
 
     for c in results:
@@ -52,7 +52,7 @@ def list_calendar_events(
     """
     try:
         results = fulcra_api.calendar_events(start_time, end_time)
-    except HTTPError as exc:
+    except FulcraHTTPError as exc:
         raise click.ClickException(error_message(exc))
 
     for c in results:
@@ -79,7 +79,7 @@ def list_apple_workouts(
 
     try:
         results = source.apple_workouts(start_time, end_time)
-    except HTTPError as exc:
+    except FulcraHTTPError as exc:
         raise click.ClickException(error_message(exc))
 
     for c in results:
@@ -138,11 +138,10 @@ def metric_time_series(
     """
     try:
         data_type = fulcra_api.v1_catalog(metric)
-    except HTTPError as exc:
-        if exc.code == 404:
+    except FulcraHTTPError as exc:
+        if isinstance(exc, FulcraAPIError) and exc.status_code == 404:
             raise click.ClickException("Type not found")
-        else:
-            raise click.ClickException(error_message(exc))
+        raise click.ClickException(error_message(exc)) from exc
 
     if data_type[0]["api_version"] != "v0" or data_type[0]["class"] != "metric":
         raise click.ClickException(
@@ -185,7 +184,7 @@ def google_location_updates(
 
     try:
         results = source.gmaps_location_updates(start_time, end_time)
-    except HTTPError as exc:
+    except FulcraHTTPError as exc:
         raise click.ClickException(error_message(exc))
 
     for c in results:
@@ -214,7 +213,7 @@ def apple_location_updates(
 
     try:
         results = source.apple_location_updates(start_time, end_time)
-    except HTTPError as exc:
+    except FulcraHTTPError as exc:
         raise click.ClickException(error_message(exc))
 
     for c in results:
@@ -243,7 +242,7 @@ def apple_location_visits(
 
     try:
         results = source.apple_location_visits(start_time, end_time)
-    except HTTPError as exc:
+    except FulcraHTTPError as exc:
         raise click.ClickException(error_message(exc))
 
     for c in results:
@@ -298,7 +297,7 @@ def location_time_series(
         results = source.location_time_series(
             start_time, end_time, change_meters, sample_rate, look_back, reverse_geocode
         )
-    except HTTPError as exc:
+    except FulcraHTTPError as exc:
         raise click.ClickException(error_message(exc))
 
     for c in results:
@@ -351,7 +350,7 @@ def location_at_time(
         results = source.location_at_time(
             time, window_size, include_after, reverse_geocode
         )
-    except HTTPError as exc:
+    except FulcraHTTPError as exc:
         raise click.ClickException(error_message(exc))
 
     for c in results:
@@ -456,7 +455,7 @@ def sleep_stages(
     source = resolve_data_source(fulcra_api, group_id, participant_id)
     try:
         rows = source.sleep_stages_rows(**kwargs)
-    except HTTPError as exc:
+    except FulcraHTTPError as exc:
         raise click.ClickException(error_message(exc))
 
     for row in rows:
@@ -529,7 +528,7 @@ def sleep_cycles(
     source = resolve_data_source(fulcra_api, group_id, participant_id)
     try:
         rows = source.sleep_cycles_rows(**kwargs)
-    except HTTPError as exc:
+    except FulcraHTTPError as exc:
         raise click.ClickException(error_message(exc))
 
     for row in rows:
@@ -633,7 +632,7 @@ def sleep_cycles_aggregated(
     source = resolve_data_source(fulcra_api, group_id, participant_id)
     try:
         rows = source.sleep_agg_rows(**kwargs)
-    except HTTPError as exc:
+    except FulcraHTTPError as exc:
         raise click.ClickException(error_message(exc))
 
     for row in rows:
@@ -707,11 +706,15 @@ def get_records(
             )
         except ValueError as exc:
             raise click.ClickException(str(exc))
-        except HTTPError as exc:
+        except FulcraAPIError as exc:
             raise click.ClickException(
-                f"Failed to fetch {dt['id']} records ({exc.code}): "
+                f"Failed to fetch {dt['id']} records ({exc.status_code}): "
                 f"{http_error_detail(exc)}"
-            )
+            ) from exc
+        except FulcraHTTPError as exc:
+            raise click.ClickException(
+                f"Failed to fetch {dt['id']} records: {error_message(exc)}"
+            ) from exc
 
     for x in results:
         click.echo(json.dumps(x))
@@ -865,11 +868,10 @@ def catalog(
                     for c in response
                     if data_type_management.has_category(c, category)
                 ]
-    except HTTPError as exc:
-        if exc.code == 404:
+    except FulcraHTTPError as exc:
+        if isinstance(exc, FulcraAPIError) and exc.status_code == 404:
             raise click.ClickException("Type not found")
-        else:
-            raise click.ClickException(error_message(exc)) from exc
+        raise click.ClickException(error_message(exc)) from exc
 
     if user_defined:
         response = [c for c in response if data_type_management.is_user_defined(c)]
@@ -906,7 +908,7 @@ def user_info(fulcra_api: FulcraAPI):
     """Return user information object for authenticated user"""
     try:
         resp = fulcra_api.get_user_info()
-    except HTTPError as exc:
+    except FulcraHTTPError as exc:
         raise click.ClickException(error_message(exc)) from exc
 
     click.echo(
@@ -978,7 +980,7 @@ def data_updates(
             fulcra_userid=user_id,
             include_shared=include_shared,
         )
-    except HTTPError as exc:
+    except FulcraHTTPError as exc:
         raise click.ClickException(error_message(exc)) from exc
 
     click.echo(

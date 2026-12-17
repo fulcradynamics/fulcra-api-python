@@ -1,11 +1,10 @@
 """Offline tests for `get-records` v1 data-type support."""
 
-import io
-from urllib.error import HTTPError
 
 from click.testing import CliRunner
 
 from fulcra_api.cli.commands import get_records
+from fulcra_api.exceptions import FulcraAPIError
 from fulcra_api.cli.utils import http_error_detail
 
 from .conftest import capture_request, offline_client
@@ -147,7 +146,9 @@ def test_v1_keeps_field_types_in_output():
 
 
 def _http_error(code, body: bytes):
-    return HTTPError("https://api/data/v1/records", code, "error", {}, io.BytesIO(body))
+    return FulcraAPIError(
+        code, "error", body=body, url="https://api/data/v1/records"
+    )
 
 
 def test_v1_query_error_shows_the_servers_reason():

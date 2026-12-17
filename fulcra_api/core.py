@@ -1,23 +1,27 @@
 import base64
 import datetime
-import http.client
 import io
 import json
 import os
 import os.path
 import secrets
 import urllib.parse
-import urllib.request
 import webbrowser
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Tuple, Union
-from urllib.error import HTTPError, URLError
 
+import httpx
 import jsonschema
 
 from . import record_validation
 from .credentials import FulcraCredentials
-from .oidc import FulcraAuthError, FulcraOIDCProvider
+from .exceptions import (
+    FulcraAPIError,
+    FulcraAuthError,
+    FulcraRequestError,
+    FulcraTimeoutError,
+)
+from .oidc import FulcraOIDCProvider
 from .user_agent import build_user_agent
 
 if TYPE_CHECKING:
@@ -48,6 +52,10 @@ FULCRA_OIDC_SCOPE = os.environ.get(
 # Refresh an access token this long before it expires
 REFRESH_LEEWAY = datetime.timedelta(seconds=60)
 
+# Default timeouts for API requests and file uploads (seconds).
+DEFAULT_TIMEOUT = httpx.Timeout(60.0, connect=10.0)
+UPLOAD_TIMEOUT = httpx.Timeout(300.0, connect=10.0)
+
 # Sentinel distinguishing "parameter not passed" from an explicit None, for
 # update calls where None means "clear this field on the server".
 UNSET: Any = object()
@@ -69,6 +77,18 @@ def _import_pandas():
             "(or pip install 'fulcra-api[pandas]')"
         ) from None
     return pd
+
+
+def _from_httpx_status_error(exc: httpx.HTTPStatusError) -> FulcraAPIError:
+    response = exc.response
+    return FulcraAPIError(
+        status_code=response.status_code,
+        reason=response.reason_phrase,
+        body=response.content,
+        headers=dict(response.headers),
+        url=str(exc.request.url),
+        method=exc.request.method,
+    )
 
 
 def _parse_ndjson(resp: bytes) -> List[Dict[str, Any]]:
@@ -1220,6 +1240,7 @@ class FulcraAPI(FulcraDataAccessMixin):
         refresh_callback: Optional[Callable] = None,
         credentials_store: Optional["CredentialsFile"] = None,
         user_agent_extra: Optional[str] = None,
+        http_client: Optional[httpx.Client] = None,
     ):
         """
         Initializes the FulcraAPI client.
@@ -1248,12 +1269,18 @@ class FulcraAPI(FulcraDataAccessMixin):
                 Fulcra can tell your tool's traffic apart (e.g. "my-tool/1.0").
                 Printable ASCII only; don't put anything identifying the user
                 in it.
+            http_client: Optional. An `httpx.Client` to use for HTTP requests.
+                When omitted, a default `httpx.Client` is created.
         """
 
         if user_agent_extra is not None:
             self.user_agent_extra = user_agent_extra
         # Raises ValueError for an invalid `user_agent_extra`.
         self.user_agent = build_user_agent(self.user_agent_extra)
+
+        self.http_client = http_client or httpx.Client(
+            timeout=DEFAULT_TIMEOUT, follow_redirects=True
+        )
 
         # New OIDC provider which should replace most of the oidc workflow functionality here
         self.oidc = FulcraOIDCProvider(
@@ -1262,6 +1289,7 @@ class FulcraAPI(FulcraDataAccessMixin):
             scope=oidc_scope or FULCRA_OIDC_SCOPE,
             audience=oidc_audience or FULCRA_OIDC_AUDIENCE,
             user_agent=self.user_agent,
+            http_client=self.http_client,
         )
 
         self.fulcra_credentials = credentials
@@ -1558,12 +1586,12 @@ class FulcraAPI(FulcraDataAccessMixin):
         self,
         url_path: str,
         method: str = "GET",
-        query: dict[str, str] | None = None,
+        query: dict[str, Any] | None = None,
         data: dict | List[dict] | None = None,
         return_http_response: bool = False,
         content_type: str = "application/json",
         authenticated: bool = True,
-    ) -> bytes | http.client.HTTPResponse:
+    ) -> bytes | httpx.Response:
         """
         Make a call to the given url path (e.g. `/v0/data/metric_time_series?...`)
         with the specified access token.
@@ -1573,35 +1601,27 @@ class FulcraAPI(FulcraDataAccessMixin):
             method: The HTTP method for the request (Default: GET)
             query: Key/value pairs of query params
             data: Dictionary or list of dictionaries to send as request body
-            return_http_response: Return a HTTPResponse object instead of bytes (default: False)
+            return_http_response: Return an `httpx.Response` object instead of bytes (default: False)
             content_type: Content-Type header (default: "application/json")
             authenticated: When False, make the request without credentials.
                 Only valid for public endpoints. (default: True)
 
         Returns:
-            The raw response data (as bytes).  Raises an exception on failure.
+            The raw response data (as bytes), or an `httpx.Response` when
+            `return_http_response` is True.  Raises a `FulcraHTTPError` on failure.
         """
 
         # Refresh our access token if it's expired or about to be
         if authenticated:
             self.refresh_if_expiring()
 
-        if self.fulcra_api_is_http:
-            proto = "http"
-        else:
-            proto = "https"
-
+        proto = "http" if self.fulcra_api_is_http else "https"
         host = self.fulcra_api_domain
-
         if self.fulcra_api_port:
             host = f"{host}:{self.fulcra_api_port}"
+        path = url_path if url_path.startswith("/") else f"/{url_path}"
+        url = f"{proto}://{host}{path}"
 
-        if query:
-            url_query = urllib.parse.urlencode(query, doseq=True)
-        else:
-            url_query = ""
-
-        url = urllib.parse.urlunparse((proto, host, url_path, "", url_query, ""))
         if authenticated:
             headers = {
                 "Authorization": f"Bearer {self.fulcra_credentials.access_token}"
@@ -1628,52 +1648,51 @@ class FulcraAPI(FulcraDataAccessMixin):
             else:
                 # Standard JSON
                 ds = json.dumps(data).encode("UTF-8")
-
-            headers["Content-Length"] = str(len(ds))
         else:
             ds = None
 
-        req = urllib.request.Request(url=url, data=ds, headers=headers, method=method)
-
+        params = query if query else None
         try:
-            try:
-                response = urllib.request.urlopen(req)
-            except HTTPError as exc:
+            response = self.http_client.request(
+                method,
+                url,
+                params=params,
+                content=ds,
+                headers=headers,
+                follow_redirects=True,
+            )
+            if (
+                response.status_code == 401
+                and authenticated
+                and self.fulcra_credentials is not None
+                and self.fulcra_credentials.refresh_token is not None
+            ):
                 # The server rejected a token we believed was valid (e.g. a
                 # wrong local clock): refresh it and try once more.
-                if not (
-                    exc.code == 401
-                    and authenticated
-                    and self.fulcra_credentials is not None
-                    and self.fulcra_credentials.refresh_token is not None
-                ):
-                    raise
                 self.refresh_credentials()
-                req.add_header(
-                    "Authorization", f"Bearer {self.fulcra_credentials.access_token}"
+                headers["Authorization"] = (
+                    f"Bearer {self.fulcra_credentials.access_token}"
                 )
-                response = urllib.request.urlopen(req)
+                response = self.http_client.request(
+                    method,
+                    url,
+                    params=params,
+                    content=ds,
+                    headers=headers,
+                    follow_redirects=True,
+                )
+            response.raise_for_status()
+        except httpx.HTTPStatusError as exc:
+            raise _from_httpx_status_error(exc) from exc
+        except httpx.TimeoutException as exc:
+            raise FulcraTimeoutError(str(exc), url=url, method=method) from exc
+        except httpx.RequestError as exc:
+            raise FulcraRequestError(str(exc), url=url, method=method) from exc
 
-            if return_http_response:
-                return response
+        if return_http_response:
+            return response
 
-            return response.read()
-        except HTTPError as exc:
-            # Handle 303 See Other - follow the redirect with a GET request
-            if exc.status == 303:
-                location = exc.headers.get("Location")
-                if location:
-                    # Extract the path from the location (could be full URL or just path)
-                    parsed = urllib.parse.urlparse(location)
-                    path = parsed.path if parsed.path else location
-                    # Follow the redirect with a GET request
-                    return self.fulcra_api(
-                        path,
-                        method="GET",
-                        return_http_response=return_http_response,
-                        authenticated=authenticated,
-                    )
-            raise
+        return response.content
 
     def fulcra_v1alpha1_api(
         self, data_class: str, data_type: str, params: Optional[dict] = None
@@ -2027,7 +2046,7 @@ class FulcraAPI(FulcraDataAccessMixin):
             Dictionary containing the JSON schema
 
         Raises:
-            HTTPError: If schema cannot be fetched (e.g., 404 if not found)
+            FulcraAPIError: If schema cannot be fetched (e.g., 404 if not found)
 
         Example:
             schema = client.v1_catalog_schema("NumericAnnotation", "v1alpha1")
@@ -2086,8 +2105,8 @@ class FulcraAPI(FulcraDataAccessMixin):
                 data_types = self.v1_catalog(
                     data_type=data_type, fulcra_userid=fulcra_userid
                 )
-        except HTTPError as exc:
-            if exc.code == 404:
+        except FulcraAPIError as exc:
+            if exc.status_code == 404:
                 raise ValueError(f"Type not found {' '.join(error_info)}")
             else:
                 raise
@@ -2474,10 +2493,10 @@ class FulcraAPI(FulcraDataAccessMixin):
                 peer_updates = self.data_updates(
                     start_time, end_time, fulcra_userid=uid
                 )
-            except HTTPError as exc:
-                shared[uid] = {"name": name, "error": f"HTTP {exc.code}"}
+            except FulcraAPIError as exc:
+                shared[uid] = {"name": name, "error": f"HTTP {exc.status_code}"}
                 continue
-            except (TimeoutError, URLError):
+            except (TimeoutError, FulcraRequestError):
                 shared[uid] = {"name": name, "error": "timeout"}
                 continue
             if peer_updates.get("data_types") or peer_updates.get("file_changes"):
@@ -3035,7 +3054,7 @@ class FulcraAPI(FulcraDataAccessMixin):
             - validation_error: the full jsonschema.ValidationError object
 
         Raises:
-            HTTPError: If schema cannot be fetched
+            FulcraAPIError: If schema cannot be fetched
 
         Example:
             records = [
@@ -3167,23 +3186,30 @@ class FulcraAPI(FulcraDataAccessMixin):
         # get our url back and upload data to it
         upload_url = r["url"]
 
-        req = urllib.request.Request(
-            upload_url,
-            data=data,
-            headers={
-                "Content-Length": file_size,
-                "Content-Type": file_type,
-                "User-Agent": self.user_agent,
-            },
-            method="POST",
-        )
-        upload_resp = urllib.request.urlopen(req)
+        try:
+            upload_resp = self.http_client.post(
+                upload_url,
+                content=data,
+                headers={
+                    "Content-Length": str(file_size),
+                    "Content-Type": file_type,
+                    "User-Agent": self.user_agent,
+                },
+                timeout=UPLOAD_TIMEOUT,
+            )
+            upload_resp.raise_for_status()
+        except httpx.HTTPStatusError as exc:
+            raise _from_httpx_status_error(exc) from exc
+        except httpx.TimeoutException as exc:
+            raise FulcraTimeoutError(str(exc), url=upload_url, method="POST") from exc
+        except httpx.RequestError as exc:
+            raise FulcraRequestError(str(exc), url=upload_url, method="POST") from exc
 
         return r
 
     def download_file(
         self, file_id: str, fulcra_userid: str | None = None
-    ) -> http.client.HTTPResponse:
+    ) -> httpx.Response:
         """download a file and return the file object"""
 
         params = {}

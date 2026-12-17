@@ -3,13 +3,13 @@ the library's `connections` module and `fulcra connection send`."""
 
 import json
 import uuid
-from urllib.error import HTTPError
 
 import jsonschema
 import pytest
 from click.testing import CliRunner
 
 from fulcra_api import connections
+from fulcra_api.exceptions import FulcraAPIError
 from fulcra_api.cli.connection import connection
 from fulcra_api.core import FulcraAPI
 
@@ -94,7 +94,7 @@ class FakeFulcra(FulcraAPI):
     def fulcra_v1_records(self, query, fulcra_userid=None):
         [channel] = [c for c in self.channels if c in query]
         if channel in self.unreadable:
-            raise HTTPError("url", 403, "Forbidden", {}, None)
+            raise FulcraAPIError(403, "Forbidden", url="url")
         return "\n".join(json.dumps(r) for r in self.channels[channel])
 
     def validate_records(self, data_type, records, api_version="v1alpha1", **kwargs):

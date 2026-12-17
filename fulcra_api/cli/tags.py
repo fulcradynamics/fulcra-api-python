@@ -1,10 +1,10 @@
 import json
 from typing import Optional, Tuple
-from urllib.error import HTTPError
 
 import click
 
 from fulcra_api.core import FulcraAPI
+from fulcra_api.exceptions import FulcraAPIError, FulcraHTTPError
 
 from .utils import error_message, pass_fulcra_api, reject_blank, requires_auth
 
@@ -62,8 +62,8 @@ def tag_list(
             else:
                 click.echo(t["name"])
 
-    except HTTPError as exc:
-        raise click.ClickException(f"Failed to get tags: {error_message(exc)}")
+    except FulcraHTTPError as exc:
+        raise click.ClickException(f"Failed to get tags: {error_message(exc)}") from exc
 
 
 @tag.command("get", short_help="Get a user-defined tag")
@@ -92,8 +92,8 @@ def get_tag(fulcra_api: FulcraAPI, name_or_id: str):
             resp = fulcra_api.get_tag_by_name(name=tag_name)
             click.echo(json.dumps(resp))
 
-    except HTTPError as exc:
-        if exc.status == 404:
+    except FulcraHTTPError as exc:
+        if isinstance(exc, FulcraAPIError) and exc.status_code == 404:
             raise click.ClickException(f"No tag found: {tag_name or id}")
         else:
             raise click.ClickException(f"Failed to get tag: {error_message(exc)}")
@@ -123,9 +123,9 @@ def tag_delete(fulcra_api: FulcraAPI, tag_id: str):
 
     try:
         fulcra_api.delete_tag(tag_id)
-    except HTTPError as exc:
+    except FulcraHTTPError as exc:
         raise click.ClickException(
             f"Failed to delete tag {tag_id}: {error_message(exc)}"
-        )
+        ) from exc
 
     click.echo(f"Tag deleted: {tag_id}")

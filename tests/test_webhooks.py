@@ -1,14 +1,12 @@
-import io
 import json
-import urllib.request
-from email.message import Message
-from urllib.error import HTTPError
 
+import httpx
 import pytest
 from click.testing import CliRunner
 
 from fulcra_api.cli import cli
 from fulcra_api.cli.webhooks import webhook
+from fulcra_api.exceptions import FulcraAPIError
 
 from .conftest import capture_request, offline_client
 
@@ -81,19 +79,19 @@ def test_delete_accepts_empty_response():
 
 
 @pytest.mark.parametrize("operation", ["create", "update", "rotate"])
-def test_write_follows_303_with_authenticated_get(monkeypatch, operation):
-    client = offline_client()
-    requests = []
+def test_write_follows_303_with_authenticated_get(operation):
+    requests: list[tuple[httpx.Request, bytes]] = []
 
-    def urlopen(request):
-        requests.append(request)
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append((request, request.read()))
         if len(requests) == 1:
-            headers = Message()
-            headers["Location"] = "/input/v1/webhook/subscription"
-            raise HTTPError(request.full_url, 303, "See Other", headers, io.BytesIO())
-        return io.BytesIO(b'{"id":"subscription"}')
+            return httpx.Response(
+                303, headers={"Location": "/input/v1/webhook/subscription"}
+            )
+        return httpx.Response(200, content=b'{"id":"subscription"}')
 
-    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    http_client = httpx.Client(transport=httpx.MockTransport(handler))
+    client = offline_client(http_client=http_client)
     if operation == "create":
         result = client.create_webhook(
             {"url": "https://example.com", "event": "record.write"}
@@ -103,13 +101,13 @@ def test_write_follows_303_with_authenticated_get(monkeypatch, operation):
     else:
         result = client.update_webhook("subscription", {"expires_at": None})
     assert result["id"] == "subscription"
-    assert [request.method for request in requests] == [
+    assert [req.method for req, _ in requests] == [
         "POST" if operation == "create" else "PATCH",
         "GET",
     ]
-    assert requests[1].full_url.endswith("/input/v1/webhook/subscription")
-    assert requests[1].get_header("Authorization") == "Bearer fake-token"
-    assert requests[1].data is None
+    assert str(requests[1][0].url).endswith("/input/v1/webhook/subscription")
+    assert requests[1][0].headers.get("authorization") == "Bearer fake-token"
+    assert requests[1][1] == b""
 
 
 def test_group_has_only_approved_commands():
@@ -295,12 +293,11 @@ def test_cli_api_errors(args):
     client = offline_client()
 
     def fail(*args, **kwargs):
-        raise HTTPError(
-            "https://api.example.com",
+        raise FulcraAPIError(
             403,
             "Forbidden",
-            {},
-            io.BytesIO(b'{"detail":"Access denied"}'),
+            body=b'{"detail":"Access denied"}',
+            url="https://api.example.com",
         )
 
     client.fulcra_api = fail
@@ -332,12 +329,11 @@ def test_cli_rotation_failure_does_not_print_generated_secret():
 
     def fail(path, method="GET", data=None):
         attempted.update(data)
-        raise HTTPError(
-            "https://api.example.com",
+        raise FulcraAPIError(
             500,
             "Server Error",
-            {},
-            io.BytesIO(b'{"detail":"Update failed"}'),
+            body=b'{"detail":"Update failed"}',
+            url="https://api.example.com",
         )
 
     client.fulcra_api = fail
