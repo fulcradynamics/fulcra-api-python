@@ -26,7 +26,11 @@ def participant(api):
 
 CASES = [
     # --- v0, own data, list-of-dict results
-    Case("apple_workouts", lambda api: api.apple_workouts(START, END), [("GET", V0, ROWS)]),
+    Case(
+        "apple_workouts",
+        lambda api: api.apple_workouts(START, END),
+        [("GET", V0, ROWS)],
+    ),
     Case(
         "apple_workouts_other_user",
         lambda api: api.apple_workouts(START, END, fulcra_userid=OTHER_USER_ID),
@@ -62,7 +66,9 @@ CASES = [
     ),
     Case(
         "location_time_series",
-        lambda api: api.location_time_series(START, END, change_meters=50.5, reverse_geocode=True),
+        lambda api: api.location_time_series(
+            START, END, change_meters=50.5, reverse_geocode=True
+        ),
         [("GET", V0, ROWS)],
     ),
     Case(
@@ -74,13 +80,20 @@ CASES = [
     Case(
         "metric_time_series_rows",
         lambda api: api.metric_time_series_rows(
-            START, END, "HeartRate", sample_rate=0.5, replace_nulls=True, calculations=["max", "min"]
+            START,
+            END,
+            "HeartRate",
+            sample_rate=0.5,
+            replace_nulls=True,
+            calculations=["max", "min"],
         ),
         [("GET", V0, NDJSON)],
     ),
     Case(
         "sleep_cycles_rows",
-        lambda api: api.sleep_cycles_rows(START, END, cycle_gap="2h", stages=[1, 2], gap_stages=[0]),
+        lambda api: api.sleep_cycles_rows(
+            START, END, cycle_gap="2h", stages=[1, 2], gap_stages=[0]
+        ),
         [("GET", V0, NDJSON)],
     ),
     Case(
@@ -91,13 +104,19 @@ CASES = [
     Case(
         "sleep_stages_rows",
         lambda api: api.sleep_stages_rows(
-            START, END, merge_overlapping=False, merge_contiguous=None, clip_to_range=False
+            START,
+            END,
+            merge_overlapping=False,
+            merge_contiguous=None,
+            clip_to_range=False,
         ),
         [("GET", V0, NDJSON)],
     ),
     Case(
         "sleep_agg_rows",
-        lambda api: api.sleep_agg_rows(START, END, agg_functions=["sum", "mean"], tz="America/New_York"),
+        lambda api: api.sleep_agg_rows(
+            START, END, agg_functions=["sum", "mean"], tz="America/New_York"
+        ),
         [("GET", V0, NDJSON)],
     ),
     Case(
@@ -139,7 +158,9 @@ CASES = [
     ),
     Case(
         "participant_rejects_fulcra_userid",
-        lambda api: participant(api).metric_samples(START, END, "StepCount", fulcra_userid=OTHER_USER_ID),
+        lambda api: participant(api).metric_samples(
+            START, END, "StepCount", fulcra_userid=OTHER_USER_ID
+        ),
     ),
     Case(
         "participant_sleep_agg_rows",
@@ -153,17 +174,27 @@ CASES = [
     ),
     Case(
         "participant_annotations_reject_fulcra_userid",
-        lambda api: participant(api).numeric_annotations(START, END, fulcra_userid=OTHER_USER_ID),
+        lambda api: participant(api).numeric_annotations(
+            START, END, fulcra_userid=OTHER_USER_ID
+        ),
     ),
     Case(
         "participant_v1alpha1_api_path",
-        lambda api: participant(api).fulcra_v1alpha1_api_path("metric/HeartRate", {"start_time": START}),
+        lambda api: participant(api).fulcra_v1alpha1_api_path(
+            "metric/HeartRate", {"start_time": START}
+        ),
         [("GET", "/data/v1alpha1/metric/HeartRate", ROWS)],
     ),
     Case(
         "participant_get_metadata",
         lambda api: participant(api).get_metadata(),
-        [("GET", rf"/user/v1/group/{GROUP}/participants/{PARTICIPANT}/metadata", {"a": 1})],
+        [
+            (
+                "GET",
+                rf"/user/v1/group/{GROUP}/participants/{PARTICIPANT}/metadata",
+                {"a": 1},
+            )
+        ],
     ),
     Case(
         "participant_set_metadata",
@@ -173,7 +204,13 @@ CASES = [
     Case(
         "participant_update_metadata",
         lambda api: participant(api).update_metadata({"b": 2}),
-        [("PATCH", rf"/user/v1/group/{GROUP}/participants/{PARTICIPANT}/metadata", 204)],
+        [
+            (
+                "PATCH",
+                rf"/user/v1/group/{GROUP}/participants/{PARTICIPANT}/metadata",
+                204,
+            )
+        ],
     ),
 ]
 
@@ -205,7 +242,9 @@ def _arrow() -> bytes:
 DATAFRAME_CASES = [
     Case(
         "metric_time_series",
-        lambda api: api.metric_time_series(START, END, "HeartRate", calculations=["mean"]),
+        lambda api: api.metric_time_series(
+            START, END, "HeartRate", calculations=["mean"]
+        ),
         [("GET", V0, lambda _: _arrow())],
     ),
     Case(

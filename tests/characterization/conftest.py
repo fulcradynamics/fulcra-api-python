@@ -1,12 +1,14 @@
+import asyncio
 import dataclasses
 import datetime
+import inspect
 import types
 from typing import Any, Callable
 
 import httpx
 import pytest
 
-from fulcra_api.core import FulcraAPI
+from fulcra_api.client import AsyncFulcraAPI, FulcraAPI
 from fulcra_api.credentials import FulcraCredentials
 
 from .harness import (
@@ -50,8 +52,16 @@ def golden(request) -> Golden:
 
 @pytest.fixture
 def make_api():
-    def make(server: FakeServer, credentials: FulcraCredentials | None = None):
-        return FulcraAPI(
+    def make(
+        server: FakeServer,
+        credentials: FulcraCredentials | None = None,
+        kind: str = "sync",
+    ):
+        if kind == "async":
+            client_class, http_client_class = AsyncFulcraAPI, httpx.AsyncClient
+        else:
+            client_class, http_client_class = FulcraAPI, httpx.Client
+        return client_class(
             # Explicit, so FULCRA_OIDC_* in the environment can't change the
             # recorded URLs.
             oidc_domain="fulcra.us.auth0.com",
@@ -65,7 +75,7 @@ def make_api():
                     2100, 1, 1, tzinfo=datetime.timezone.utc
                 ),
             ),
-            http_client=httpx.Client(
+            http_client=http_client_class(
                 transport=httpx.MockTransport(server), follow_redirects=True
             ),
         )
@@ -97,18 +107,34 @@ def run_case(make_api, golden, monkeypatch):
         ),
     )
 
-    def run(case: Case):
+    # Record retry backoff instead of waiting it out.
+    sleeps: list[float] = []
+
+    async def async_sleep(seconds):
+        sleeps.append(seconds)
+
+    monkeypatch.setattr("fulcra_api.oidc.time.sleep", sleeps.append)
+    monkeypatch.setattr("fulcra_api.client._async.asyncio.sleep", async_sleep)
+
+    def run(case: Case, kind: str = "sync"):
+        """Run `case` on the sync or the async client; both must match the golden."""
         server = FakeServer()
         for route in case.routes:
             server.route(*route)
-        api = make_api(server)
+        api = make_api(server, kind=kind)
         if case.setup is not None:
             case.setup(api, server)
         outcome: dict[str, Any] = {}
         try:
-            outcome["result"] = describe_value(case.call(api))
+            result = case.call(api)
+            if kind == "async":
+                assert inspect.isawaitable(result), "async client returned a value"
+                result = asyncio.run(result)
+            outcome["result"] = describe_value(result)
         except Exception as exc:  # recorded, not raised: it's the behavior
             outcome["raises"] = describe_exception(exc)
+        if sleeps:
+            outcome["sleeps"] = list(sleeps)
         outcome["requests"] = [
             describe_request(r, api.user_agent) for r in server.requests
         ]

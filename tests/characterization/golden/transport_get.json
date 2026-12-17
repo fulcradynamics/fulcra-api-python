@@ -1,0 +1,20 @@
+{
+  "requests": [
+    {
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "user-agent": "<client user agent>"
+      },
+      "method": "GET",
+      "query": [
+        "a=1",
+        "b=x",
+        "b=y"
+      ],
+      "url": "https://api.fulcradynamics.com/some/path"
+    }
+  ],
+  "result": {
+    "repr": "b'raw bytes'"
+  }
+}

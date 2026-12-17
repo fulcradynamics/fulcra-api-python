@@ -6,7 +6,13 @@ name it used to define importable from here, so existing imports such as
 """
 
 from . import record_validation  # noqa: F401
-from .client import FulcraAPI, FulcraDataAccessMixin, FulcraGroupParticipant
+from .client import (
+    AsyncFulcraAPI,
+    FulcraAPI,
+    FulcraAPIBase,
+    FulcraDataAccessMixin,
+    FulcraGroupParticipant,
+)
 from .client._common import (  # noqa: F401
     DEFAULT_TIMEOUT,
     FULCRA_OIDC_AUDIENCE,
@@ -33,4 +39,10 @@ from .exceptions import (  # noqa: F401
 from .oidc import FulcraOIDCProvider  # noqa: F401
 from .user_agent import build_user_agent  # noqa: F401
 
-__all__ = ["FulcraAPI", "FulcraDataAccessMixin", "FulcraGroupParticipant"]
+__all__ = [
+    "AsyncFulcraAPI",
+    "FulcraAPI",
+    "FulcraAPIBase",
+    "FulcraDataAccessMixin",
+    "FulcraGroupParticipant",
+]
