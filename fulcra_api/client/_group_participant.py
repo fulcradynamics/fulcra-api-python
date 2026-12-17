@@ -32,6 +32,7 @@ class FulcraGroupParticipant(FulcraDataFrameMixin):
         self.client = client
         self.group_id = group_id
         self.participant_id = participant_id
+        self._records: Optional[RecordsReader[FulcraGroupParticipant]] = None
 
     def fulcra_api(
         self,
@@ -128,7 +129,9 @@ class FulcraGroupParticipant(FulcraDataFrameMixin):
     @property
     def records(self) -> RecordsReader[FulcraGroupParticipant]:
         """The participant's shared records (read only)."""
-        return RecordsReader(self)
+        if self._records is None:
+            self._records = RecordsReader(self)
+        return self._records
 
     def get_metadata(self) -> dict:
         """
@@ -137,9 +140,7 @@ class FulcraGroupParticipant(FulcraDataFrameMixin):
         Returns:
             The participant's metadata, represented by a dict.
         """
-        return self.client.get_group_participant_metadata(
-            self.group_id, self.participant_id
-        )
+        return self.client.groups.get_metadata(self.group_id, self.participant_id)
 
     def set_metadata(self, metadata: dict):
         """
@@ -150,9 +151,7 @@ class FulcraGroupParticipant(FulcraDataFrameMixin):
         Args:
             metadata: The new metadata object
         """
-        self.client.set_group_participant_metadata(
-            self.group_id, self.participant_id, metadata
-        )
+        self.client.groups.set_metadata(self.group_id, self.participant_id, metadata)
 
     def update_metadata(self, values: dict):
         """
@@ -165,6 +164,4 @@ class FulcraGroupParticipant(FulcraDataFrameMixin):
         Args:
             values: The metadata values to set
         """
-        self.client.update_group_participant_metadata(
-            self.group_id, self.participant_id, values
-        )
+        self.client.groups.update_metadata(self.group_id, self.participant_id, values)

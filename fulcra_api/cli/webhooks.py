@@ -32,7 +32,7 @@ def list_webhooks(fulcra_api: FulcraAPI):
     Use an ID from this output as WEBHOOK_ID for update, rotate-secret or delete.
     """
     try:
-        results = fulcra_api.get_webhooks()
+        results = fulcra_api.webhooks.list()
     except FulcraHTTPError as exc:
         raise click.ClickException(error_message(exc)) from exc
     for subscription in results:
@@ -53,7 +53,7 @@ def events(fulcra_api: FulcraAPI):
     This lists event definitions, not past events or webhook deliveries.
     """
     try:
-        results = fulcra_api.get_webhook_events()
+        results = fulcra_api.webhooks.events()
     except FulcraHTTPError as exc:
         raise click.ClickException(error_message(exc)) from exc
     for event in results:
@@ -89,7 +89,7 @@ def create(fulcra_api: FulcraAPI, url, event, arguments, secret):
     if secret is not None:
         body["secret"] = secret
     try:
-        result = fulcra_api.create_webhook(body)
+        result = fulcra_api.webhooks.create(body)
     except (FulcraHTTPError, ValueError) as exc:
         raise click.ClickException(error_message(exc)) from exc
     click.echo(json.dumps(result))
@@ -109,7 +109,7 @@ def update(fulcra_api: FulcraAPI, webhook_id, secret):
     the old one.
     """
     try:
-        result = fulcra_api.update_webhook(webhook_id, {"secret": secret})
+        result = fulcra_api.webhooks.update(webhook_id, {"secret": secret})
     except (FulcraHTTPError, ValueError) as exc:
         raise click.ClickException(error_message(exc)) from exc
     click.echo(json.dumps(result))
@@ -130,7 +130,7 @@ def rotate_secret(fulcra_api: FulcraAPI, webhook_id):
     signature verification will fail. The old secret is replaced immediately.
     """
     try:
-        result = fulcra_api.rotate_webhook_secret(webhook_id)
+        result = fulcra_api.webhooks.rotate_secret(webhook_id)
     except FulcraHTTPError as exc:
         raise click.ClickException(error_message(exc)) from exc
     click.echo(json.dumps(result))
@@ -146,7 +146,7 @@ def delete(fulcra_api: FulcraAPI, webhook_id):
     Deletion takes effect without a confirmation prompt and cannot be undone.
     """
     try:
-        fulcra_api.delete_webhook(webhook_id)
+        fulcra_api.webhooks.delete(webhook_id)
     except FulcraHTTPError as exc:
         raise click.ClickException(error_message(exc)) from exc
     click.echo(f"Webhook {webhook_id} deleted successfully")

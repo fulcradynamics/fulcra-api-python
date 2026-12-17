@@ -19,7 +19,7 @@ def _v1_client(entries, *, userid="me", records=b""):
     """An offline client whose catalog resolution and identity are stubbed,
     and a fake backend answering record queries with `records`."""
     client = offline_client()
-    client.resolve_data_type = lambda *a, **k: entries
+    client.catalog.resolve = lambda *a, **k: entries
     client.get_fulcra_userid = lambda: userid
     backend = fake_backend(client)
     backend.records_response = records
@@ -174,7 +174,7 @@ def test_http_error_detail_formats():
 
 def test_empty_data_type_is_rejected_instead_of_querying_every_type():
     client, backend = _v1_client([_entry()])
-    client.resolve_data_type = lambda *a, **k: [_entry(id=f"T{i}") for i in range(5)]
+    client.catalog.resolve = lambda *a, **k: [_entry(id=f"T{i}") for i in range(5)]
 
     result = CliRunner().invoke(get_records, ["", "1 day"], obj=client)
 

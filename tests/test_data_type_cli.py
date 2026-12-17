@@ -43,7 +43,7 @@ def _raise_value_error(*a, **k):
 
 def test_create_v1_metric_dispatches_to_module():
     client = _client()
-    client.v1_catalog = lambda **k: [_base_type("Metric", "v1", "metric")]
+    client.catalog.list = lambda **k: [_base_type("Metric", "v1", "metric")]
     backend = fake_backend(client)
     backend.data_type_response = {"id": "Metric/uuid"}
     captured = backend.data_type_request
@@ -65,7 +65,7 @@ def test_create_v1_metric_dispatches_to_module():
 
 def test_create_v1_requires_description():
     client = _client()
-    client.v1_catalog = lambda **k: [_base_type("Metric", "v1", "metric")]
+    client.catalog.list = lambda **k: [_base_type("Metric", "v1", "metric")]
     fake_backend(client).data_type_response = {"id": "x"}
 
     result = CliRunner().invoke(data_type_create, ["Metric", "Steps"], obj=client)
@@ -76,7 +76,7 @@ def test_create_v1_requires_description():
 
 def test_create_v1_passes_fields_schema():
     client = _client()
-    client.v1_catalog = lambda **k: [_base_type("Event", "v1", "event")]
+    client.catalog.list = lambda **k: [_base_type("Event", "v1", "event")]
     backend = fake_backend(client)
     backend.data_type_response = {"id": "Event/uuid"}
     captured = backend.data_type_request
@@ -100,7 +100,7 @@ def test_create_v1_passes_fields_schema():
 
 def test_create_v1_rejects_annotation_only_flag():
     client = _client()
-    client.v1_catalog = lambda **k: [_base_type("Event", "v1", "event")]
+    client.catalog.list = lambda **k: [_base_type("Event", "v1", "event")]
     fake_backend(client).data_type_response = {"id": "x"}
 
     result = CliRunner().invoke(
@@ -114,7 +114,7 @@ def test_create_v1_rejects_annotation_only_flag():
 def test_create_v1_metric_aggregation_aliases_set_aggregation():
     for flag in ("--aggregation", "--agg", "--kind", "-k"):
         client = _client()
-        client.v1_catalog = lambda **k: [_base_type("Metric", "v1", "metric")]
+        client.catalog.list = lambda **k: [_base_type("Metric", "v1", "metric")]
         backend = fake_backend(client)
         backend.data_type_response = {"id": "Metric/uuid"}
         captured = backend.data_type_request
@@ -131,7 +131,7 @@ def test_create_v1_metric_aggregation_aliases_set_aggregation():
 
 def test_create_v1_metric_builds_scale():
     client = _client()
-    client.v1_catalog = lambda **k: [_base_type("Metric", "v1", "metric")]
+    client.catalog.list = lambda **k: [_base_type("Metric", "v1", "metric")]
     backend = fake_backend(client)
     backend.data_type_response = {"id": "Metric/uuid"}
     captured = backend.data_type_request
@@ -148,7 +148,7 @@ def test_create_v1_metric_builds_scale():
 
 def test_create_v1_metric_scale_requires_min_and_max():
     client = _client()
-    client.v1_catalog = lambda **k: [_base_type("Metric", "v1", "metric")]
+    client.catalog.list = lambda **k: [_base_type("Metric", "v1", "metric")]
     fake_backend(client).data_type_response = {"id": "x"}
 
     result = CliRunner().invoke(
@@ -161,7 +161,7 @@ def test_create_v1_metric_scale_requires_min_and_max():
 
 def test_create_v1_metric_builds_value_map():
     client = _client()
-    client.v1_catalog = lambda **k: [_base_type("Metric", "v1", "metric")]
+    client.catalog.list = lambda **k: [_base_type("Metric", "v1", "metric")]
     backend = fake_backend(client)
     backend.data_type_response = {"id": "Metric/uuid"}
     captured = backend.data_type_request
@@ -179,7 +179,7 @@ def test_create_v1_metric_builds_value_map():
 
 def test_create_v1_metric_rejects_malformed_value_map():
     client = _client()
-    client.v1_catalog = lambda **k: [_base_type("Metric", "v1", "metric")]
+    client.catalog.list = lambda **k: [_base_type("Metric", "v1", "metric")]
     fake_backend(client).data_type_response = {"id": "x"}
 
     result = CliRunner().invoke(
@@ -192,7 +192,7 @@ def test_create_v1_metric_rejects_malformed_value_map():
 
 def test_create_v1_event_rejects_aggregation():
     client = _client()
-    client.v1_catalog = lambda **k: [_base_type("Event", "v1", "event")]
+    client.catalog.list = lambda **k: [_base_type("Event", "v1", "event")]
     fake_backend(client).data_type_response = {"id": "x"}
 
     result = CliRunner().invoke(
@@ -206,7 +206,7 @@ def test_create_v1_event_rejects_aggregation():
 def test_create_v1alpha1_rejects_scale_and_value_map():
     for args in (["--scale-min", "0", "--scale-max", "10"], ["--value-map", "0=off"]):
         client = _client()
-        client.v1_catalog = lambda **k: [
+        client.catalog.list = lambda **k: [
             _base_type("NumericAnnotation", "v1alpha1", "metric")
         ]
 
@@ -220,7 +220,7 @@ def test_create_v1alpha1_rejects_scale_and_value_map():
 
 def test_create_v1alpha1_rejects_fields_option():
     client = _client()
-    client.v1_catalog = lambda **k: [
+    client.catalog.list = lambda **k: [
         _base_type("MomentAnnotation", "v1alpha1", "event")
     ]
 
@@ -236,7 +236,7 @@ def test_create_v1alpha1_rejects_fields_option():
 
 def test_create_v1_rejects_add_to_timeline():
     client = _client()
-    client.v1_catalog = lambda **k: [_base_type("Event", "v1", "event")]
+    client.catalog.list = lambda **k: [_base_type("Event", "v1", "event")]
     fake_backend(client).data_type_response = {"id": "x"}
 
     result = CliRunner().invoke(
@@ -249,16 +249,16 @@ def test_create_v1_rejects_add_to_timeline():
 
 def test_create_v1alpha1_annotation_and_add_to_timeline():
     client = _client()
-    client.v1_catalog = lambda **k: [
+    client.catalog.list = lambda **k: [
         _base_type("MomentAnnotation", "v1alpha1", "event")
     ]
     ann_id = "annotation-123"
     backend = fake_backend(client)
     backend.annotation_response = {"id": ann_id}
     created = backend.annotation_request
-    client.get_user_info = lambda: {"userid": "me", "preferences": {}}
+    client.user.info = lambda: {"userid": "me", "preferences": {}}
     prefs = {}
-    client.update_user_preferences = lambda payload: prefs.update(payload)
+    client.user.update_preferences = lambda payload: prefs.update(payload)
 
     result = CliRunner().invoke(
         data_type_create,
@@ -277,7 +277,7 @@ def test_create_v1alpha1_annotation_and_add_to_timeline():
 def test_archive_v1_marks_deprecated():
     client = _client()
     type_id = f"Metric/{uuid.uuid4()}"
-    client.resolve_data_type = lambda *a, **k: [{"id": type_id, "api_version": "v1"}]
+    client.catalog.resolve = lambda *a, **k: [{"id": type_id, "api_version": "v1"}]
     backend = fake_backend(client)
     backend.data_type_response = {}
     captured = backend.data_type_request
@@ -293,11 +293,11 @@ def test_archive_v1alpha1_deletes_annotation():
     client = _client()
     ann_uuid = str(uuid.uuid4())
     type_id = f"MomentAnnotation/{ann_uuid}"
-    client.resolve_data_type = lambda *a, **k: [
+    client.catalog.resolve = lambda *a, **k: [
         {"id": type_id, "api_version": "v1alpha1"}
     ]
     captured = {}
-    client.delete_annotation = lambda annotation_id: captured.update(id=annotation_id)
+    client.data_types.delete_annotation = lambda annotation_id: captured.update(id=annotation_id)
 
     result = CliRunner().invoke(data_type_archive, [type_id], obj=client)
 
@@ -310,7 +310,7 @@ def test_archive_v1alpha1_deletes_annotation():
 
 def test_restore_v1_clears_deprecated():
     client = _client()
-    client.resolve_data_type = _raise_value_error
+    client.catalog.resolve = _raise_value_error
     type_id = f"Metric/{uuid.uuid4()}"
     backend = fake_backend(client)
     backend.data_type_response = {"id": type_id}
@@ -325,10 +325,10 @@ def test_restore_v1_clears_deprecated():
 
 def test_restore_v1alpha1_restores_annotation():
     client = _client()
-    client.resolve_data_type = _raise_value_error
+    client.catalog.resolve = _raise_value_error
     ann_uuid = str(uuid.uuid4())
     captured = {}
-    client.restore_annotation = lambda annotation_id: (
+    client.data_types.restore_annotation = lambda annotation_id: (
         captured.update(id=annotation_id) or {"id": "x"}
     )
 
@@ -354,13 +354,13 @@ def test_restore_refuses_malformed_ids_without_restoring_anything(data_type):
     """An archived type isn't in the catalog, so restore parses the ID itself;
     a malformed one must not restore the real type it resembles"""
     client = _client()
-    client.resolve_data_type = _raise_value_error
+    client.catalog.resolve = _raise_value_error
 
     def fail(*a, **k):
         pytest.fail("restore acted on a malformed ID")
 
-    client.update_data_type = fail
-    client.restore_annotation = fail
+    client.data_types.update = fail
+    client.data_types.restore_annotation = fail
 
     result = CliRunner().invoke(restore_data_type, [data_type], obj=client)
 
@@ -388,7 +388,7 @@ def _user_type(schema=None, fulcra_userid="me"):
 def test_schema_of_a_user_defined_type_from_its_catalog_entry():
     schema = {"properties": {"foo": {"type": "string"}}}
     client = _client()
-    client.resolve_data_type = lambda *a, **k: [_user_type(schema)]
+    client.catalog.resolve = lambda *a, **k: [_user_type(schema)]
 
     result = CliRunner().invoke(get_schema, [USER_TYPE], obj=client)
 
@@ -398,7 +398,7 @@ def test_schema_of_a_user_defined_type_from_its_catalog_entry():
 
 def test_schema_of_a_user_defined_type_is_fetched_by_its_full_id():
     client = _client()
-    client.resolve_data_type = lambda *a, **k: [_user_type(fulcra_userid="sharer")]
+    client.catalog.resolve = lambda *a, **k: [_user_type(fulcra_userid="sharer")]
     captured = {}
 
     def fake_schema(data_type, api_version, fulcra_userid=None):
@@ -407,7 +407,7 @@ def test_schema_of_a_user_defined_type_is_fetched_by_its_full_id():
         )
         return {"properties": {}}
 
-    client.v1_catalog_schema = fake_schema
+    client.catalog.schema = fake_schema
 
     result = CliRunner().invoke(get_schema, [USER_TYPE], obj=client)
 
@@ -451,7 +451,7 @@ def _list_client():
         captured.update(kwargs)
         return [dict(e) for e in (MINE_V1, MINE_ANNOTATION, SHARED_V1, BUILT_IN)]
 
-    client.v1_catalog = v1_catalog
+    client.catalog.list = v1_catalog
     return client, captured
 
 
@@ -490,7 +490,7 @@ def test_list_filters_by_partial_name():
 def test_list_accepts_the_user_defined_category():
     client = _client()
     entry = dict(MINE_V1, categories=["user_defined"])
-    client.v1_catalog = lambda **k: [dict(entry), dict(BUILT_IN)]
+    client.catalog.list = lambda **k: [dict(entry), dict(BUILT_IN)]
 
     result = CliRunner().invoke(data_type_list, [], obj=client)
 
@@ -512,7 +512,7 @@ def test_add_fields_updates_the_schema_and_warns_about_the_wait():
     client = _client()
     type_id = f"Event/{uuid.uuid4()}"
     schema = {"properties": {"title": {"type": "string"}}, "required": ["title"]}
-    client.resolve_data_type = lambda *a, **k: [
+    client.catalog.resolve = lambda *a, **k: [
         {"id": type_id, "api_version": "v1", "record_spec": {"schema": schema}}
     ]
     backend = fake_backend(client)
@@ -538,10 +538,10 @@ def test_add_fields_updates_the_schema_and_warns_about_the_wait():
 def test_add_fields_refuses_annotations():
     client = _client()
     type_id = f"MomentAnnotation/{uuid.uuid4()}"
-    client.resolve_data_type = lambda *a, **k: [
+    client.catalog.resolve = lambda *a, **k: [
         {"id": type_id, "api_version": "v1alpha1"}
     ]
-    client.update_data_type = lambda *a: pytest.fail("must not update")
+    client.data_types.update = lambda *a: pytest.fail("must not update")
 
     result = CliRunner().invoke(
         data_type_add_fields,
@@ -556,14 +556,14 @@ def test_add_fields_refuses_annotations():
 def test_add_fields_refuses_changes_to_existing_fields():
     client = _client()
     type_id = f"Event/{uuid.uuid4()}"
-    client.resolve_data_type = lambda *a, **k: [
+    client.catalog.resolve = lambda *a, **k: [
         {
             "id": type_id,
             "api_version": "v1",
             "record_spec": {"schema": {"properties": {"title": {"type": "string"}}}},
         }
     ]
-    client.update_data_type = lambda *a: pytest.fail("must not update")
+    client.data_types.update = lambda *a: pytest.fail("must not update")
 
     result = CliRunner().invoke(
         data_type_add_fields,
