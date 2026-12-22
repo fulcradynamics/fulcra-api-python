@@ -55,11 +55,11 @@ if TYPE_CHECKING:
 _T = TypeVar("_T")
 _P = ParamSpec("_P")
 # The client a namespace runs on.
-C = TypeVar("C", bound="FulcraAPIBase")
+C = TypeVar("C", bound="FulcraAPIBase", covariant=True)
 # The same, for a namespace a group participant offers too (reading what the
 # participant shares): it runs steps on its own client, scoped to the
 # participant's shared data.
-AnyC = TypeVar("AnyC", bound="FulcraAPIBase | FulcraGroupParticipant")
+AnyC = TypeVar("AnyC", bound="FulcraAPIBase | FulcraGroupParticipant", covariant=True)
 
 
 class Namespace(Generic[AnyC]):
