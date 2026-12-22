@@ -9,6 +9,8 @@ argument and call it.
 import json
 from uuid import UUID
 
+from typing_extensions import deprecated
+
 V1_BASE_TYPES = ("Event", "Metric")
 
 # Fields every record of a v1 base type has; a custom type's own fields are
@@ -90,6 +92,9 @@ def parse_annotation_shorthand(data_type_id: str) -> tuple[str, str]:
     return parsed
 
 
+@deprecated(
+    "fulcra_api.data_type_management.create_data_type() is deprecated; use client.data_types.create() instead."
+)
 def create_data_type(
     source,
     data_type: dict,
@@ -106,6 +111,9 @@ def create_data_type(
     scale_labels: list[str] | None = None,
 ) -> dict:
     """Create a custom data type from a resolved base-type catalog entry.
+
+    Deprecated:
+        Use `client.data_types.create()` instead.
 
     Dispatches to the right backend based on the base type's ``api_version``: v1
     custom types (Event / Metric) go to input-service, v1alpha1 annotations go to
@@ -153,18 +161,40 @@ def create_data_type(
     )
 
 
+@deprecated(
+    "fulcra_api.data_type_management.archive_data_type() is deprecated; use client.data_types.archive() instead."
+)
 def archive_data_type(source, base_type: str, data_type_id: str) -> dict:
-    """Archive (soft-delete) a v1 custom data type by marking it deprecated."""
+    """
+    Archive (soft-delete) a v1 custom data type by marking it deprecated.
+
+    Deprecated:
+        Use `client.data_types.archive()` instead.
+    """
     return source.data_types.archive(base_type, data_type_id)
 
 
+@deprecated(
+    "fulcra_api.data_type_management.restore_data_type() is deprecated; use client.data_types.restore() instead."
+)
 def restore_data_type(source, base_type: str, data_type_id: str) -> dict:
-    """Restore an archived v1 custom data type by clearing its deprecated flag."""
+    """
+    Restore an archived v1 custom data type by clearing its deprecated flag.
+
+    Deprecated:
+        Use `client.data_types.restore()` instead.
+    """
     return source.data_types.restore(base_type, data_type_id)
 
 
+@deprecated(
+    "fulcra_api.data_type_management.add_fields() is deprecated; use client.data_types.add_fields() instead."
+)
 def add_fields(source, data_type: dict, new_fields: dict | str) -> dict:
     """Add optional fields to a v1 custom data type, keeping its existing ones.
+
+    Deprecated:
+        Use `client.data_types.add_fields()` instead.
 
     ``data_type`` is the type's catalog entry (it carries the current schema).
     Only additions are allowed: a new field may not reuse an existing name or
