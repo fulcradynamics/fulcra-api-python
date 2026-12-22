@@ -260,3 +260,15 @@ def test_closing_an_async_download_early_releases_it():
 
     f = asyncio.run(download())
     assert f.closed and f.response.is_closed
+
+
+def test_dataframe_methods_are_sync_only():
+    """The async client returns plain data: each DataFrame method's `_rows`
+    counterpart is there instead."""
+    from fulcra_api.client import FulcraDataFrameMixin
+
+    api = AsyncFulcraAPI()
+    for name in ("metric_time_series", "sleep_cycles", "sleep_stages", "sleep_agg"):
+        assert name in vars(FulcraDataFrameMixin)
+        assert not hasattr(api, name)
+        assert hasattr(api, f"{name}_rows")
