@@ -35,8 +35,8 @@ class AsyncFulcraAPI(FulcraAPIBase):
 
     It offers the low-level `fulcra_api`, what needs no IO
     (`get_fulcra_userid`, token claims, ...), `data_updates`, and the
-    namespaces both clients share: `records`, `catalog`, `groups`, `shares`,
-    `tags`, `user` and `webhooks` so far, with the rest joining as they are
+    namespaces both clients share: `records`, `catalog`, `files`, `groups`,
+    `shares`, `tags`, `user` and `webhooks` so far, with the rest joining as they are
     rewritten. Logging in isn't available yet:
     authorize with `FulcraAPI`, then pass its `fulcra_credentials` (or a
     `credentials_store`) here.
@@ -93,7 +93,9 @@ class AsyncFulcraAPI(FulcraAPIBase):
     async def _perform(self, step: Union[Request, Upload]) -> httpx.Response:
         """Send one request, refreshing the token as needed, and check it."""
         if isinstance(step, Upload):
-            response = await self._send(self._prepare_upload(step))
+            prepared = self._prepare_upload(step)
+            prepared.content = _async_content(prepared.content)
+            response = await self._send(prepared)
         else:
             # Refresh our access token if it's expired or about to be
             if step.authenticated:
@@ -101,7 +103,7 @@ class AsyncFulcraAPI(FulcraAPIBase):
             sent_token = (
                 self.fulcra_credentials and self.fulcra_credentials.access_token
             )
-            response = await self._send(self._prepare(step))
+            response = await self._send(self._prepare(step), step.stream)
             if (
                 response.status_code == 401
                 and step.authenticated
@@ -110,15 +112,26 @@ class AsyncFulcraAPI(FulcraAPIBase):
                 # The server rejected a token we believed was valid (e.g. a
                 # wrong local clock): refresh it and try once more, unless a
                 # concurrent request already has.
+                await response.aclose()
                 async with self._refresh_lock:
                     if self.fulcra_credentials.access_token == sent_token:
                         await self._refresh_credentials()
-                response = await self._send(self._prepare(step))
+                response = await self._send(self._prepare(step), step.stream)
+            if step.stream and response.is_error:
+                # Read the error's body, for the FulcraAPIError
+                await response.aread()
         check_response(response)
         return response
 
-    async def _send(self, prepared: PreparedRequest) -> httpx.Response:
+    async def _send(
+        self, prepared: PreparedRequest, stream: bool = False
+    ) -> httpx.Response:
         try:
+            if stream:
+                request = self.http_client.build_request(**prepared.build_kwargs())
+                return await self.http_client.send(
+                    request, stream=True, follow_redirects=prepared.follow_redirects
+                )
             return await self.http_client.request(**prepared.send_kwargs())
         except httpx.RequestError as exc:
             raise transport_error(exc, prepared.url, prepared.method) from exc
@@ -262,3 +275,19 @@ class AsyncFulcraAPI(FulcraAPIBase):
         return self.oidc.credentials_from_token_response(
             self.oidc.form_response_body(response)
         )
+
+
+UPLOAD_CHUNK_SIZE = 1024 * 1024
+
+
+def _async_content(content: Any) -> Any:
+    """Content an `httpx.AsyncClient` can send. It refuses a (blocking) file
+    object, so that is sent in chunks, each read off the event loop."""
+    if not hasattr(content, "read"):
+        return content
+
+    async def chunks():
+        while chunk := await asyncio.to_thread(content.read, UPLOAD_CHUNK_SIZE):
+            yield chunk
+
+    return chunks()

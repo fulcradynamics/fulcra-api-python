@@ -40,6 +40,11 @@ class Request:
         content_type: The body's content type.
         authenticated: Send the access token, refreshing it first if it's
             about to expire. False only for public endpoints.
+        stream: Hand back a successful response with its body unread, for
+            reading in pieces. The steps then own an open connection, and
+            must pass it on to their caller to close (as `files.download`
+            does, in a `FileDownload`). An error response's body is read, so
+            it needs no closing.
     """
 
     path: str
@@ -48,6 +53,7 @@ class Request:
     data: Any = None
     content_type: str = "application/json"
     authenticated: bool = True
+    stream: bool = False
 
 
 @dataclasses.dataclass(frozen=True)
@@ -93,6 +99,13 @@ class PreparedRequest:
         """Keyword arguments for `httpx.Client.request` (or the async one)."""
         # Not dataclasses.asdict: that deep-copies, and content can be a file.
         return {f.name: getattr(self, f.name) for f in dataclasses.fields(self)}
+
+    def build_kwargs(self) -> dict:
+        """Keyword arguments for `httpx.Client.build_request` (or the async
+        one): `send_kwargs` without `follow_redirects`, which goes to `send`."""
+        kwargs = self.send_kwargs()
+        del kwargs["follow_redirects"]
+        return kwargs
 
 
 def encode_body(data: Any, content_type: str) -> Optional[bytes]:

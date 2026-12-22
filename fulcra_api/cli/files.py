@@ -1,10 +1,12 @@
 import json
 import os
 import pathlib
+import shutil
 from datetime import datetime, timezone
 from uuid import UUID
 
 import click
+import httpx
 import puremagic
 
 from fulcra_api.core import FulcraAPI
@@ -49,7 +51,9 @@ def file_list(fulcra_api: FulcraAPI, path: str, user_id: str | None):
     try:
         results = fulcra_api.list_files(path, fulcra_userid=user_id)
     except FulcraHTTPError as exc:
-        raise click.ClickException(f"Failed to list files: {error_message(exc)}") from exc
+        raise click.ClickException(
+            f"Failed to list files: {error_message(exc)}"
+        ) from exc
 
     if results.get("folders") is not None:
         for d in results.get("folders", []):
@@ -96,7 +100,9 @@ def file_stat(fulcra_api: FulcraAPI, path: str, user_id: str | None):
             fulcra_userid=user_id,
         )
     except FulcraHTTPError as exc:
-        raise click.ClickException(f"Failed to stat file: {error_message(exc)}") from exc
+        raise click.ClickException(
+            f"Failed to stat file: {error_message(exc)}"
+        ) from exc
     except Exception as exc:
         raise click.ClickException(error_message(exc))
 
@@ -148,9 +154,10 @@ def file_download(
 
     try:
         f = fulcra_api.resolve_filepath(remote_file, fulcra_userid=user_id)
-        resp = fulcra_api.download_file(f[0].get("id"), fulcra_userid=user_id)
     except FulcraHTTPError as exc:
-        raise click.ClickException(f"Failed to download file: {error_message(exc)}") from exc
+        raise click.ClickException(
+            f"Failed to download file: {error_message(exc)}"
+        ) from exc
     except Exception as exc:
         raise click.ClickException(error_message(exc))
 
@@ -165,14 +172,37 @@ def file_download(
         if dest.is_dir() or local_file.endswith(os.sep):
             dest = dest / remote_name
 
-    if dest is None:
-        click.open_file("-", mode="wb").write(resp.read())
-        return
-
+    # Copy the file to its destination as it arrives, rather than reading it
+    # into memory. The destination is opened only once the download has
+    # started, so a refused download leaves no empty file behind.
     try:
-        dest.write_bytes(resp.read())
-    except (FileNotFoundError, NotADirectoryError) as exc:
-        raise click.ClickException(f"Cannot write to {dest}: {exc.strerror}")
+        with fulcra_api.download_file(f[0].get("id"), fulcra_userid=user_id) as resp:
+            if dest is None:
+                out = click.open_file("-", mode="wb")
+                shutil.copyfileobj(resp, out)
+                out.flush()
+                return
+            try:
+                out = dest.open("wb")
+            except (FileNotFoundError, NotADirectoryError) as exc:
+                raise click.ClickException(f"Cannot write to {dest}: {exc.strerror}")
+            with out:
+                try:
+                    shutil.copyfileobj(resp, out)
+                except httpx.HTTPError as exc:
+                    out.close()
+                    dest.unlink(missing_ok=True)
+                    raise click.ClickException(
+                        f"Failed to download file: {exc}"
+                    ) from exc
+    except FulcraHTTPError as exc:
+        raise click.ClickException(
+            f"Failed to download file: {error_message(exc)}"
+        ) from exc
+    except click.ClickException:
+        raise
+    except Exception as exc:
+        raise click.ClickException(error_message(exc))
 
     click.echo(f"⬇️ fulcra:{remote_file} -> {dest}")
 
@@ -218,7 +248,9 @@ def file_share(
             share_all_data=False,
         )
     except FulcraHTTPError as exc:
-        raise click.ClickException(f"Failed to share file: {error_message(exc)}") from exc
+        raise click.ClickException(
+            f"Failed to share file: {error_message(exc)}"
+        ) from exc
 
     click.echo(json.dumps(result))
 
@@ -253,7 +285,9 @@ def file_upload(fulcra_api: FulcraAPI, local_file: click.File, remote_file: str)
         new_file = fulcra_api.upload_file(local_file, file_type, file_size, path)
         full_path = make_filepath(new_file["file"]["path"], new_file["file"]["name"])
     except FulcraHTTPError as exc:
-        raise click.ClickException(f"Failed to upload file: {error_message(exc)}") from exc
+        raise click.ClickException(
+            f"Failed to upload file: {error_message(exc)}"
+        ) from exc
 
     click.echo(f"⬆️ {local_file.name} -> fulcra:{full_path}")
 
@@ -272,7 +306,9 @@ def file_delete(fulcra_api: FulcraAPI, path):
     try:
         f = fulcra_api.resolve_filepath(path)
     except FulcraHTTPError as exc:
-        raise click.ClickException(f"Failed to delete file: {error_message(exc)}") from exc
+        raise click.ClickException(
+            f"Failed to delete file: {error_message(exc)}"
+        ) from exc
     except Exception as exc:
         raise click.ClickException(error_message(exc))
 
