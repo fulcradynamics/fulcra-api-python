@@ -103,7 +103,7 @@ class AsyncFulcraAPI(FulcraAPIBase):
             sent_token = (
                 self.fulcra_credentials and self.fulcra_credentials.access_token
             )
-            response = await self._send(self._prepare(step))
+            response = await self._send(self._prepare(step), step.stream)
             if (
                 response.status_code == 401
                 and step.authenticated
@@ -112,15 +112,26 @@ class AsyncFulcraAPI(FulcraAPIBase):
                 # The server rejected a token we believed was valid (e.g. a
                 # wrong local clock): refresh it and try once more, unless a
                 # concurrent request already has.
+                await response.aclose()
                 async with self._refresh_lock:
                     if self.fulcra_credentials.access_token == sent_token:
                         await self._refresh_credentials()
-                response = await self._send(self._prepare(step))
+                response = await self._send(self._prepare(step), step.stream)
+            if step.stream and response.is_error:
+                # Read the error's body, for the FulcraAPIError
+                await response.aread()
         check_response(response)
         return response
 
-    async def _send(self, prepared: PreparedRequest) -> httpx.Response:
+    async def _send(
+        self, prepared: PreparedRequest, stream: bool = False
+    ) -> httpx.Response:
         try:
+            if stream:
+                request = self.http_client.build_request(**prepared.build_kwargs())
+                return await self.http_client.send(
+                    request, stream=True, follow_redirects=prepared.follow_redirects
+                )
             return await self.http_client.request(**prepared.send_kwargs())
         except httpx.RequestError as exc:
             raise transport_error(exc, prepared.url, prepared.method) from exc

@@ -21,6 +21,7 @@ from ._common import (
     display,
     is_notebook,
 )
+from ._files import FileDownload
 from ._group_participant import FulcraGroupParticipant
 from ._transport import (
     PreparedRequest,
@@ -74,7 +75,7 @@ class FulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
             # Refresh our access token if it's expired or about to be
             if step.authenticated:
                 self.refresh_if_expiring()
-            response = self._send(self._prepare(step))
+            response = self._send(self._prepare(step), step.stream)
             if (
                 response.status_code == 401
                 and step.authenticated
@@ -82,13 +83,22 @@ class FulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
             ):
                 # The server rejected a token we believed was valid (e.g. a
                 # wrong local clock): refresh it and try once more.
+                response.close()
                 self.refresh_credentials()
-                response = self._send(self._prepare(step))
+                response = self._send(self._prepare(step), step.stream)
+            if step.stream and response.is_error:
+                # Read the error's body, for the FulcraAPIError
+                response.read()
         check_response(response)
         return response
 
-    def _send(self, prepared: PreparedRequest) -> httpx.Response:
+    def _send(self, prepared: PreparedRequest, stream: bool = False) -> httpx.Response:
         try:
+            if stream:
+                request = self.http_client.build_request(**prepared.build_kwargs())
+                return self.http_client.send(
+                    request, stream=True, follow_redirects=prepared.follow_redirects
+                )
             return self.http_client.request(**prepared.send_kwargs())
         except httpx.RequestError as exc:
             raise transport_error(exc, prepared.url, prepared.method) from exc
@@ -1291,8 +1301,9 @@ class FulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
 
     def download_file(
         self, file_id: str, fulcra_userid: str | None = None
-    ) -> httpx.Response:
-        """download a file and return the file object"""
+    ) -> FileDownload:
+        """Download a file, as a file object read as it arrives (see
+        `Files.download`). Close it when done."""
         return self.files.download(file_id, fulcra_userid)
 
     def delete_file(self, file_id: str):

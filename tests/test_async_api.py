@@ -209,3 +209,54 @@ def test_a_file_is_uploaded_in_chunks_off_the_event_loop():
 
     assert received == {"size": size, "length": str(size)}
     assert CountingFile.reads == 5  # four chunks, then the empty read at the end
+
+
+def test_a_file_is_downloaded_as_it_arrives():
+    chunks = [b"one-", b"two-", b"three"]
+    sent: list[bytes] = []
+    paths: list[str] = []
+
+    async def handler(request):
+        paths.append(request.url.path)
+
+        async def body():
+            for chunk in chunks:
+                sent.append(chunk)
+                yield chunk
+
+        return httpx.Response(200, content=body())
+
+    api = client(handler, FulcraCredentials(access_token=make_jwt(3600)))
+
+    async def download():
+        async with await api.files.download("file-123") as f:
+            assert sent == []
+            first = await f.aread(3)
+            rest = [chunk async for chunk in f.aiter_bytes()]
+        return f, first, rest
+
+    f, first, rest = asyncio.run(download())
+    assert first == b"one"
+    assert rest == [b"-", b"two-", b"three"]
+    assert f.closed and f.response.is_closed
+    assert paths == ["/input/v1/file_upload/file-123/download"]
+
+
+def test_closing_an_async_download_early_releases_it():
+    async def handler(request):
+        async def body():
+            yield b"a"
+            yield b"b"
+
+        return httpx.Response(200, content=body())
+
+    api = client(handler, FulcraCredentials(access_token=make_jwt(3600)))
+
+    async def download():
+        f = await api.files.download("file-123")
+        assert await f.aread(1) == b"a"
+        await f.aclose()
+        return f
+
+    f = asyncio.run(download())
+    assert f.closed and f.response.is_closed

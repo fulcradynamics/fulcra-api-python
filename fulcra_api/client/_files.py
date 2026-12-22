@@ -3,7 +3,7 @@
 import io
 import json
 from pathlib import PurePosixPath
-from typing import List
+from typing import Any, AsyncIterator, Callable, Iterator, List, Optional
 
 import httpx
 
@@ -154,15 +154,33 @@ class Files(Namespace[C]):
     @operation
     def download(
         self, file_id: str, fulcra_userid: str | None = None
-    ) -> Steps[httpx.Response]:
-        """Download a file (a version, by its id), returning the HTTP response."""
+    ) -> Steps["FileDownload"]:
+        """
+        Download a file (a version, by its id), as a binary file object read
+        as the file arrives, so it never has to fit in memory.
+
+        Close it when done (or read it to its end), to release the
+        connection; ``with`` does::
+
+            with fulcra.files.download(file_id) as f:
+                shutil.copyfileobj(f, out)
+
+        On `AsyncFulcraAPI`, use its async methods instead::
+
+            async with await fulcra.files.download(file_id) as f:
+                async for chunk in f.aiter_bytes():
+                    ...
+
+        Raises:
+            FulcraAPIError: The download was refused (e.g. no such file).
+        """
         params = {}
         if fulcra_userid:
             params["fulcra_userid"] = fulcra_userid
         response = yield Request(
-            f"/input/v1/file_upload/{file_id}/download", query=params
+            f"/input/v1/file_upload/{file_id}/download", query=params, stream=True
         )
-        return response
+        return FileDownload(response)
 
     @operation
     def delete(self, file_id: str) -> Steps[None]:
@@ -176,3 +194,152 @@ class Files(Namespace[C]):
             f"/input/v1/file_upload/{file_id}/restore", method="POST"
         )
         return json.loads(response.content)
+
+
+class FileDownload(io.RawIOBase):
+    """
+    A file being downloaded (see `Files.download`): a binary file object over
+    the HTTP response, which reads the file as it arrives. Its connection is
+    released when the file is read to its end, or closed.
+
+    From `FulcraAPI` it's an ordinary file object: ``read``, ``readinto``,
+    ``readline``, iteration over lines, `shutil.copyfileobj`, ``with``, and
+    `iter_bytes` for the file in chunks as they arrive.
+
+    From `AsyncFulcraAPI`, read it with the async methods instead: `aread`,
+    `aiter_bytes`, `aclose`, and ``async with``. (The blocking ones raise
+    `RuntimeError` there.)
+
+    `response` is the `httpx.Response`, for its status and headers.
+    """
+
+    def __init__(self, response: httpx.Response):
+        super().__init__()
+        self.response = response
+        # Received but not yet read, and the body's chunks still to come.
+        self._buffer = bytearray()
+        self._chunks: Optional[Iterator[bytes]] = None
+        self._achunks: Optional[AsyncIterator[bytes]] = None
+        self._eof = False
+
+    @property
+    def headers(self) -> httpx.Headers:
+        return self.response.headers
+
+    @property
+    def content_type(self) -> Optional[str]:
+        return self.response.headers.get("content-type")
+
+    @property
+    def size(self) -> Optional[int]:
+        """The file's size in bytes, if the server said."""
+        length = self.response.headers.get("content-length")
+        return int(length) if length is not None else None
+
+    # --- blocking
+
+    def readable(self) -> bool:
+        return True
+
+    def readinto(self, buffer: Any) -> int:
+        view = memoryview(buffer).cast("B")
+        data = self._take(len(view), self._fill)
+        view[: len(data)] = data
+        return len(data)
+
+    def readall(self) -> bytes:
+        return self._take(-1, self._fill)
+
+    def iter_bytes(self) -> Iterator[bytes]:
+        """The rest of the file, in chunks as they arrive."""
+        self._check_open()
+        if self._buffer:
+            yield self._take(len(self._buffer), self._fill)
+        while (chunk := self._next_chunk()) is not None:
+            yield chunk
+
+    def close(self) -> None:
+        if not self.closed and isinstance(self.response.stream, httpx.SyncByteStream):
+            self.response.close()
+        # An async response is released by `aclose` (or by reading it to its
+        # end); it can't be from here.
+        super().close()
+
+    def _fill(self, size: int) -> None:
+        while size < 0 or len(self._buffer) < size:
+            chunk = self._next_chunk()
+            if chunk is None:
+                return
+            self._buffer += chunk
+
+    def _next_chunk(self) -> Optional[bytes]:
+        if self._eof:
+            return None
+        if self._chunks is None:
+            self._chunks = self.response.iter_bytes()
+        chunk = next(self._chunks, None)
+        if chunk is None:
+            self._eof = True
+        return chunk
+
+    # --- async
+
+    async def aread(self, size: int = -1) -> bytes:
+        """Up to `size` bytes (all the rest, if negative); empty at the end."""
+        self._check_open()
+        await self._afill(size)
+        return self._take(size, None)
+
+    async def aiter_bytes(self) -> AsyncIterator[bytes]:
+        """The rest of the file, in chunks as they arrive."""
+        self._check_open()
+        if self._buffer:
+            yield self._take(len(self._buffer), None)
+        while (chunk := await self._anext_chunk()) is not None:
+            yield chunk
+
+    async def aclose(self) -> None:
+        if not self.closed:
+            await self.response.aclose()
+        super().close()
+
+    async def __aenter__(self) -> "FileDownload":
+        return self
+
+    async def __aexit__(self, *exc_info: Any) -> None:
+        await self.aclose()
+
+    async def _afill(self, size: int) -> None:
+        while size < 0 or len(self._buffer) < size:
+            chunk = await self._anext_chunk()
+            if chunk is None:
+                return
+            self._buffer += chunk
+
+    async def _anext_chunk(self) -> Optional[bytes]:
+        if self._eof:
+            return None
+        if self._achunks is None:
+            self._achunks = self.response.aiter_bytes()
+        chunk = await anext(self._achunks, None)
+        if chunk is None:
+            self._eof = True
+        return chunk
+
+    # --- both
+
+    def _check_open(self) -> None:
+        if self.closed:
+            raise ValueError("I/O operation on closed file.")
+
+    def _take(self, size: int, fill: Optional[Callable[[int], None]]) -> bytes:
+        """Up to `size` bytes of what's been received (all of it, if
+        negative), receiving more first with `fill`, if given."""
+        self._check_open()
+        if fill is not None:
+            fill(size)
+        if size < 0:
+            size = len(self._buffer)
+        data = bytes(self._buffer[:size])
+        del self._buffer[:size]
+        return data
