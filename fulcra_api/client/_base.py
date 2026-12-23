@@ -1,5 +1,5 @@
 """
-The parts of the Fulcra API client that don't do IO.
+The parts of the Fulcra API client shared by both drivers.
 
 `FulcraAPIBase` holds a client's configuration and credentials, prepares each
 `Request` into concrete HTTP arguments, and makes the token decisions (refresh
@@ -11,8 +11,10 @@ import abc
 import base64
 import datetime
 import json
+import threading
 import urllib.parse
 import warnings
+from contextlib import nullcontext
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -29,7 +31,7 @@ import httpx
 from typing_extensions import deprecated
 
 from ..credentials import FulcraCredentials
-from ..exceptions import FulcraAPIError, FulcraRequestError
+from ..exceptions import FulcraAPIError, FulcraError, FulcraRequestError
 from ..oidc import FulcraOIDCProvider
 from ..user_agent import build_user_agent
 from ._catalog import Catalog
@@ -51,7 +53,7 @@ from ._namespace import operation
 from ._records import Records
 from ._shares import Shares
 from ._tags import Tags
-from ._transport import PreparedRequest, Request, Steps, Upload, encode_body
+from ._transport import Login, PreparedRequest, Request, Steps, Upload, encode_body
 from ._user import User
 from ._webhooks import Webhooks
 
@@ -115,7 +117,8 @@ class FulcraAPIBase(abc.ABC):
             credentials: Optional. A FulcraCredentials object with credentials to use.
             refresh_callback: Optional. A callback function for when the access token is successfully refreshed.
             credentials_store: Optional. A `CredentialsFile` shared with other
-                processes. Refreshes happen under its lock and are saved to
+                processes. Successful logins replace its contents under its
+                lock. Refreshes happen under the same lock and are saved to
                 it, and a token another process already refreshed is reused
                 instead of spending the refresh token again.
             user_agent_extra: Optional. Product tokens to add after the
@@ -145,6 +148,10 @@ class FulcraAPIBase(abc.ABC):
             http_client=self._oidc_http_client(),
         )
 
+        # Keep checking and replacing credentials atomic on a client shared
+        # by threads. Never hold this lock during IO or a callback.
+        self._credentials_lock = threading.Lock()
+        self._login_generation = 0  # Changes on login, never on token refresh.
         self.fulcra_credentials = credentials
 
         audience_url = urllib.parse.urlparse(self.oidc.audience)
@@ -492,12 +499,13 @@ class FulcraAPIBase(abc.ABC):
             return
 
         try:
-            self.fulcra_credentials = yield from self.oidc.device_flow_steps(
+            credentials = yield from self.oidc.device_flow_steps(
                 prompt_callback=prompt_device_login
             )
-            show("Authorization succeeded.")
         except Exception as exc:
             raise Exception("Authorization failed. Re-run these calls") from exc
+        yield Login(credentials)
+        show("Authorization succeeded.")
 
     @operation
     def authorize_with_authorization_code(
@@ -518,14 +526,28 @@ class FulcraAPIBase(abc.ABC):
         Raises:
             Exception: If the token exchange fails.
         """
+        before = self.fulcra_credentials
         try:
-            self.fulcra_credentials = yield from self.oidc.token_steps(
+            credentials = yield from self.oidc.token_steps(
                 "authorization_code", {"code": code, "redirect_uri": redirect_uri}
             )
-            show("Authorization succeeded using authorization code.")
         except Exception as exc:
-            self.fulcra_credentials = None
+            with self._credentials_lock:
+                if self.fulcra_credentials is before:
+                    self.fulcra_credentials = None
             raise Exception("Failed to exchange authorization code for token.") from exc
+        yield Login(credentials)
+        show("Authorization succeeded using authorization code.")
+
+    def _commit_login(self, credentials: FulcraCredentials) -> None:
+        """Run the Login step. With a store this blocks, so run it off the event loop."""
+        store = self.credentials_store
+        with store.lock() if store is not None else nullcontext():
+            if store is not None:
+                store.save(credentials)
+            with self._credentials_lock:
+                self.fulcra_credentials = credentials
+                self._login_generation += 1
 
     # --- calendars
 
@@ -819,12 +841,15 @@ class FulcraAPIBase(abc.ABC):
         path = url_path if url_path.startswith("/") else f"/{url_path}"
         return f"{proto}://{host}{path}"
 
-    def _prepare(self, request: Request) -> PreparedRequest:
+    def _prepare(self, request: Request, login_generation: int) -> PreparedRequest:
         """The HTTP arguments for an API request, with the current access token."""
         if request.authenticated:
-            headers = {
-                "Authorization": f"Bearer {self.fulcra_credentials.access_token}"
-            }
+            # A refresh or a 401 retry may have waited behind a new login.
+            # Never send the original request under the new session.
+            with self._credentials_lock:
+                if self._login_generation != login_generation:
+                    raise FulcraError("Session changed during request")
+                headers = {"Authorization": f"Bearer {self._logged_in().access_token}"}
         else:
             headers = {}
         headers["User-Agent"] = self.user_agent
@@ -906,13 +931,17 @@ class FulcraAPIBase(abc.ABC):
             REFRESH_LEEWAY
         )
 
-    def _accept_refreshed_credentials(self, new_creds: FulcraCredentials) -> None:
+    def _accept_refreshed_credentials(
+        self, before: FulcraCredentials, new_creds: FulcraCredentials
+    ) -> None:
         """Use credentials from a refresh, and tell the refresh callback."""
-        # Preserve old refresh token if the server didn't issue a new one
-        if new_creds.refresh_token is None:
-            new_creds.refresh_token = self._logged_in().refresh_token
-
-        self.fulcra_credentials = new_creds
+        with self._credentials_lock:
+            if self.fulcra_credentials is not before:
+                # Don't let the triggering request continue under another login.
+                raise FulcraError("Session changed during token refresh")
+            if new_creds.refresh_token is None:
+                new_creds.refresh_token = before.refresh_token
+            self.fulcra_credentials = new_creds
 
         if self.refresh_callback is not None:
-            self.refresh_callback(self.fulcra_credentials)
+            self.refresh_callback(new_creds)

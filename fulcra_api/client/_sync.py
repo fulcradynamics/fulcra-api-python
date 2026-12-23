@@ -22,6 +22,7 @@ from ._common import (
 from ._files import FileDownload
 from ._group_participant import FulcraGroupParticipant
 from ._transport import (
+    Login,
     PreparedRequest,
     Request,
     Steps,
@@ -54,7 +55,7 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
         Each failed request's error is thrown into the steps, which can handle
         it or let it propagate.
         """
-        response: Any = None  # the last step's response (None for a Sleep)
+        response: Any = None  # None for Sleep and Login
         error: Optional[Exception] = None
         while True:
             try:
@@ -66,7 +67,10 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
                 time.sleep(step.seconds)
                 continue
             try:
-                response = self._perform(step)
+                if isinstance(step, Login):
+                    self._commit_login(step.credentials)
+                else:
+                    response = self._perform(step)
             except Exception as exc:
                 error = exc
 
@@ -77,10 +81,11 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
         if isinstance(step, Upload):
             response = self._send(self._prepare_upload(step))
         else:
+            login_generation = self._login_generation
             # Refresh our access token if it's expired or about to be
             if step.authenticated:
                 self.refresh_if_expiring()
-            response = self._send(self._prepare(step), step.stream)
+            response = self._send(self._prepare(step, login_generation), step.stream)
             if (
                 response.status_code == 401
                 and step.authenticated
@@ -89,8 +94,11 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
                 # The server rejected a token we believed was valid (e.g. a
                 # wrong local clock): refresh it and try once more.
                 response.close()
-                self.refresh_credentials()
-                response = self._send(self._prepare(step), step.stream)
+                if self._login_generation == login_generation:
+                    self.refresh_credentials()
+                response = self._send(
+                    self._prepare(step, login_generation), step.stream
+                )
             if step.stream and response.is_error:
                 # Read the error's body, for the FulcraAPIError
                 response.read()
@@ -193,9 +201,9 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
             self.credentials_store.save(self._logged_in())
 
     def _exchange_refresh_token(self):
-        self._accept_refreshed_credentials(
-            self.oidc.refresh_credentials(self._logged_in())
-        )
+        before = self._logged_in()
+        refreshed = self.oidc.refresh_credentials(before)
+        self._accept_refreshed_credentials(before, refreshed)
 
     def refresh_if_expiring(self):
         """
