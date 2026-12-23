@@ -129,12 +129,25 @@ def test_a_user_id_resolves_to_the_one_channel_shared_with_them():
     assert connections.resolve_connection(shares, BOB.upper()) == (MY_CHANNEL, [BOB])
 
 
-def test_shares_not_named_for_connections_are_ignored():
-    shares = [outgoing("my calendar", MY_CHANNEL, BOB)]
+def test_a_share_counts_whatever_its_name_if_it_shares_one_channel_alone():
+    assert connections.resolve_connection(
+        [outgoing("my chat with Bob", MY_CHANNEL, BOB)], BOB
+    ) == (MY_CHANNEL, [BOB])
+    broad = [
+        dict(
+            outgoing("connect-our-agents: Me with Bob", MY_CHANNEL, BOB),
+            share_all_data=True,
+        ),
+        dict(
+            outgoing("connect-our-agents: Me with Bob", MY_CHANNEL, BOB),
+            fulcra_data_types=[MY_CHANNEL, MY_OTHER_CHANNEL],
+        ),
+        outgoing("connect-our-agents: Me with Bob", "HeartRate", BOB),
+    ]
     with pytest.raises(ValueError, match="None of your channels is shared with"):
-        connections.resolve_connection(shares, BOB)
-    with pytest.raises(ValueError, match="None of your .* shares includes"):
-        connections.resolve_connection(shares, MY_CHANNEL)
+        connections.resolve_connection(broad, BOB)
+    with pytest.raises(ValueError, match="None of your shares is of"):
+        connections.resolve_connection(broad, MY_CHANNEL)
 
 
 def test_a_user_with_several_channels_needs_the_channel_id():
@@ -161,14 +174,19 @@ def test_a_connection_that_is_neither_id_is_refused(connection):
 # peer_channels
 
 
-def test_peer_channels_are_named_user_grants_from_the_connection():
+def test_peer_channels_are_single_channel_user_grants_from_the_connection():
+    other = "Event/" + str(uuid.uuid4())
     grants = [
         incoming("connect-our-agents: Bob with Me", BOB_CHANNEL, BOB),
         incoming("connect-our-agents: Bob's group", MY_OTHER_CHANNEL, BOB, "group"),
-        incoming("Bob's sleep", "Event/" + str(uuid.uuid4()), BOB),
+        incoming("Bob's chat", other, BOB),
+        dict(incoming("Bob's data", MY_OTHER_CHANNEL, BOB), share_all_data=True),
         incoming("connect-our-agents: Carol with Me", MY_OTHER_CHANNEL, CAROL),
     ]
-    assert connections.peer_channels(grants, [BOB]) == [(BOB, BOB_CHANNEL)]
+    assert connections.peer_channels(grants, [BOB]) == [
+        (BOB, BOB_CHANNEL),
+        (BOB, other),
+    ]
 
 
 def test_connections_from_before_the_rename_still_count():

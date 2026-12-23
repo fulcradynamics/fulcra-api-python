@@ -3,9 +3,9 @@
 Implements the protocol of the ``connect-our-agents`` skill
 (https://github.com/fulcradynamics/agent-skills): each contact in a connection
 has their own channel, a v1 ``Event/<uuid>`` data type with the fields in
-``CHANNEL_FIELDS``, and shares exactly that channel with everyone else in the
-connection through a datashare named ``connect-our-agents: ...``. A message is
-one record on the sender's own channel.
+``CHANNEL_FIELDS``, and shares exactly that channel, and nothing else, with
+everyone else in the connection. A message is one record on the sender's own
+channel.
 
 Like ``records``, this module sits between the transport (``core``) and the
 front-ends (the CLI, the MCP server): functions take a ``FulcraAPI`` as their
@@ -22,11 +22,9 @@ import jsonschema.exceptions
 from fulcra_api import records
 from fulcra_api.record_validation import is_unknown_fields_error, unknown_fields
 
-# Every share of a channel, in either direction, has a name starting with this.
+# New shares of a channel are named starting with this. Names help people find
+# them; a share counts as a connection whatever it's called.
 SHARE_NAME_PREFIX = "connect-our-agents"
-# Shares made before the skill was renamed (from connect-agents-with-anyone)
-# start with one of these instead, and still count.
-LEGACY_SHARE_NAME_PREFIXES = ("connect-agents-with-anyone",)
 
 # The fields of a channel, as passed to `data-type create Event --fields`.
 # Must match the skill's references/channel-fields.json.
@@ -124,8 +122,13 @@ def _channel_id(value: str) -> str | None:
 
 
 def _is_connection_share(share: dict) -> bool:
-    return (share.get("datashare_name") or "").startswith(
-        (SHARE_NAME_PREFIX, *LEGACY_SHARE_NAME_PREFIXES)
+    """Whether `share` could be a connection: it shares one Event channel and
+    nothing else. Sending checks the channel's fields."""
+    types = share.get("fulcra_data_types") or []
+    return (
+        not share.get("share_all_data")
+        and len(types) == 1
+        and _channel_id(types[0]) is not None
     )
 
 
@@ -160,8 +163,8 @@ def resolve_connection(
         with_people = people(channel)
         if not with_people:
             raise ValueError(
-                f"None of your '{SHARE_NAME_PREFIX}: ...' shares includes {channel}. "
-                "Use your own channel's ID, after sharing it with the other person."
+                f"None of your shares is of {channel} alone. Use your own "
+                "channel's ID, after sharing it, and only it, with the other person."
             )
         return channel, with_people
 
@@ -182,9 +185,8 @@ def resolve_connection(
             candidates += [c for c in _channels(share) if c not in candidates]
     if not candidates:
         raise ValueError(
-            f"None of your channels is shared with {user} through a "
-            f"'{SHARE_NAME_PREFIX}: ...' share. Create a channel and share it "
-            "with them first."
+            f"None of your channels is shared with {user} on its own. Create "
+            "a channel and share it, and only it, with them first."
         )
     if len(candidates) > 1:
         raise ValueError(
