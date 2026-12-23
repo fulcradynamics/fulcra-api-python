@@ -3,7 +3,7 @@
 import asyncio
 import datetime
 from concurrent.futures import ThreadPoolExecutor
-from threading import Event
+from threading import Barrier, Event, local
 
 import httpx
 import pytest
@@ -198,3 +198,96 @@ def test_request_cannot_switch_sessions(kind, overlap):
     assert (creds.access_token, creds.refresh_token) == ("B", "B-refresh")
     assert callbacks == []
     assert requests == ["Bearer B"]
+
+
+@pytest.mark.parametrize("trigger", ["expiry", "401"])
+def test_sync_requests_share_one_refresh(trigger, monkeypatch):
+    both = Barrier(2, timeout=5)
+    original = FulcraCredentials(access_token="A", refresh_token="R")
+    if trigger == "expiry":
+        # Both callers see the expired token before either can replace it.
+        seen = local()
+
+        def expired(*args):
+            if not hasattr(seen, "checked"):
+                seen.checked = True
+                both.wait()
+            return True
+
+        monkeypatch.setattr(original, "is_expired", expired)
+    else:
+        original.access_token_expiration = datetime.datetime.now() + datetime.timedelta(
+            hours=1
+        )
+
+    exchanges = []
+
+    def handle(request):
+        if request.url.path == "/oauth/token":
+            exchanges.append(request.content)
+            return httpx.Response(
+                200,
+                json={"access_token": "A2", "refresh_token": "R2", "expires_in": 3600},
+            )
+        if request.headers["authorization"] == "Bearer A":
+            both.wait()
+            return httpx.Response(401)
+        return httpx.Response(200, json={"auth": request.headers["authorization"]})
+
+    with httpx.Client(transport=httpx.MockTransport(handle)) as http:
+        api = FulcraAPI(http_client=http, credentials=original)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            calls = [pool.submit(api.user.info) for _ in range(2)]
+            assert [call.result() for call in calls] == [{"auth": "Bearer A2"}] * 2
+    assert len(exchanges) == 1
+
+
+@pytest.mark.parametrize("kind", ["sync", "async"])
+def test_failed_login_during_refresh_preserves_rotation(tmp_path, kind):
+    store = CredentialsFile(tmp_path / "credentials.json")
+    original = FulcraCredentials(access_token="A", refresh_token="R")
+    store.save(original)
+
+    def reject():
+        return httpx.Response(403, json={"error": "invalid_grant"})
+
+    def rotated():
+        return httpx.Response(
+            200, json={"access_token": "A2", "refresh_token": "R2", "expires_in": 3600}
+        )
+
+    # Reject a code exchange after the refresh starts but before it returns R2.
+    def run_sync():
+        def handle(request):
+            if b"grant_type=authorization_code" in request.content:
+                return reject()
+            with pytest.raises(Exception, match="Failed to exchange"):
+                api.authorize_with_authorization_code("bad", REDIRECT)
+            return rotated()
+
+        with httpx.Client(transport=httpx.MockTransport(handle)) as http:
+            api = FulcraAPI(
+                http_client=http, credentials=original, credentials_store=store
+            )
+            api.refresh_credentials()
+            return api.fulcra_credentials
+
+    async def run_async():
+        async def handle(request):
+            if b"grant_type=authorization_code" in request.content:
+                return reject()
+            with pytest.raises(Exception, match="Failed to exchange"):
+                await api.authorize_with_authorization_code("bad", REDIRECT)
+            return rotated()
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as http:
+            api = AsyncFulcraAPI(
+                http_client=http, credentials=original, credentials_store=store
+            )
+            await api.refresh_credentials()
+            return api.fulcra_credentials
+
+    creds = run_sync() if kind == "sync" else asyncio.run(run_async())
+    saved = store.load()
+    assert creds is not None and saved is not None
+    assert creds.refresh_token == saved.refresh_token == "R2"
