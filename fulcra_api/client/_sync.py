@@ -85,7 +85,8 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
             # Refresh our access token if it's expired or about to be
             if step.authenticated:
                 self.refresh_if_expiring()
-            response = self._send(self._prepare(step, login_generation), step.stream)
+            prepared = self._prepare(step, login_generation)
+            response = self._send(prepared, step.stream)
             if (
                 response.status_code == 401
                 and step.authenticated
@@ -94,8 +95,13 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
                 # The server rejected a token we believed was valid (e.g. a
                 # wrong local clock): refresh it and try once more.
                 response.close()
-                if self._login_generation == login_generation:
-                    self.refresh_credentials()
+                with self._sync_refresh_lock:
+                    if (
+                        self._login_generation == login_generation
+                        and prepared.headers["Authorization"]
+                        == f"Bearer {self._logged_in().access_token}"
+                    ):
+                        self._refresh_credentials()
                 response = self._send(
                     self._prepare(step, login_generation), step.stream
                 )
@@ -187,6 +193,13 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
             FulcraReauthRequired: the refresh token was rejected.
             FulcraAuthUnavailable: the login service couldn't be reached.
         """
+        before = self._logged_in()
+        with self._sync_refresh_lock:
+            if self.fulcra_credentials is before:
+                self._refresh_credentials()
+
+    def _refresh_credentials(self) -> None:
+        """Refresh with the client's refresh lock already held."""
         if self.credentials_store is None:
             self._exchange_refresh_token()
             return
@@ -214,11 +227,15 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
         """
         if not self._should_refresh_before_request():
             return
-        try:
-            self.refresh_credentials()
-        except FulcraAuthError:
-            if self._logged_in().is_expired():
-                raise
+        with self._sync_refresh_lock:
+            # Another request may have refreshed it while this one waited.
+            if not self._should_refresh_before_request():
+                return
+            try:
+                self._refresh_credentials()
+            except FulcraAuthError:
+                if self._logged_in().is_expired():
+                    raise
 
     def fulcra_api(
         self,

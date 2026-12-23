@@ -151,6 +151,9 @@ class FulcraAPIBase(abc.ABC):
         # Keep checking and replacing credentials atomic on a client shared
         # by threads. Never hold this lock during IO or a callback.
         self._credentials_lock = threading.Lock()
+        # The sync client serializes token exchanges separately so a login
+        # can still complete while the refresh is waiting for a response.
+        self._sync_refresh_lock = threading.RLock()
         self._login_generation = 0  # Changes on login, never on token refresh.
         self.fulcra_credentials = credentials
 
@@ -517,6 +520,7 @@ class FulcraAPIBase(abc.ABC):
 
         This method should be called after the user has been redirected back
         to your application's `redirect_uri` with an authorization `code`.
+        If the exchange fails, the current session stays active.
 
         Params:
             code: The authorization code received from Auth0.
@@ -526,15 +530,12 @@ class FulcraAPIBase(abc.ABC):
         Raises:
             Exception: If the token exchange fails.
         """
-        before = self.fulcra_credentials
         try:
             credentials = yield from self.oidc.token_steps(
                 "authorization_code", {"code": code, "redirect_uri": redirect_uri}
             )
         except Exception as exc:
-            with self._credentials_lock:
-                if self.fulcra_credentials is before:
-                    self.fulcra_credentials = None
+            # A failed login leaves the current session and any refresh intact.
             raise Exception("Failed to exchange authorization code for token.") from exc
         yield Login(credentials)
         show("Authorization succeeded using authorization code.")
