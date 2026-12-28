@@ -43,8 +43,8 @@ class Request:
         stream: Hand back a successful response with its body unread, for
             reading in pieces. The steps then own an open connection, and
             must pass it on to their caller to close (as `files.download`
-            does, in a `FileDownload`). An error response's body is read, so
-            it needs no closing.
+            does, in a `FileDownload`). An unsuccessful response is read and
+            closed before its error is raised.
     """
 
     path: str

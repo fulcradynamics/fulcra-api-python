@@ -86,9 +86,17 @@ class FulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
                 response.close()
                 self.refresh_credentials()
                 response = self._send(self._prepare(step), step.stream)
-            if step.stream and response.is_error:
-                # Read the error's body, for the FulcraAPIError
-                response.read()
+            if step.stream and not response.is_success:
+                # Read the body, for the FulcraAPIError. Not only 4xx and 5xx:
+                # check_response also refuses a redirect that wasn't followed.
+                try:
+                    response.read()
+                except httpx.RequestError as exc:
+                    raise transport_error(
+                        exc, str(response.request.url), response.request.method
+                    ) from exc
+                finally:
+                    response.close()
         check_response(response)
         return response
 

@@ -117,9 +117,17 @@ class AsyncFulcraAPI(FulcraAPIBase):
                     if self.fulcra_credentials.access_token == sent_token:
                         await self._refresh_credentials()
                 response = await self._send(self._prepare(step), step.stream)
-            if step.stream and response.is_error:
-                # Read the error's body, for the FulcraAPIError
-                await response.aread()
+            if step.stream and not response.is_success:
+                # Read the body, for the FulcraAPIError. Not only 4xx and 5xx:
+                # check_response also refuses a redirect that wasn't followed.
+                try:
+                    await response.aread()
+                except httpx.RequestError as exc:
+                    raise transport_error(
+                        exc, str(response.request.url), response.request.method
+                    ) from exc
+                finally:
+                    await response.aclose()
         check_response(response)
         return response
 

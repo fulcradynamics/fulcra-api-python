@@ -21,7 +21,7 @@ import fulcra_api.cli.utils
 import fulcra_api.core
 from fulcra_api.cli.utils import make_filepath, tolerate_unencodable_output
 from fulcra_api.client import FileDownload
-from fulcra_api.exceptions import FulcraAPIError
+from fulcra_api.exceptions import FulcraAPIError, FulcraTimeoutError
 
 from .conftest import capture_request, offline_client
 
@@ -196,6 +196,49 @@ def test_a_refused_download_raises_with_its_body():
         client.files.download("file-123")
     assert exc_info.value.status_code == 404
     assert exc_info.value.body == b'{"detail": "gone"}'
+
+
+class _Body(httpx.SyncByteStream):
+    """A response body that records being closed, and can time out partway."""
+
+    def __init__(self, stalls: bool = False):
+        self.stalls = stalls
+        self.closed = False
+
+    def __iter__(self):
+        yield b"partial"
+        if self.stalls:
+            raise httpx.ReadTimeout("timed out")
+
+    def close(self):
+        self.closed = True
+
+
+def _download_client_answering(status: int, body: _Body):
+    return offline_client(
+        http_client=httpx.Client(
+            transport=httpx.MockTransport(
+                lambda request: httpx.Response(status, stream=body)
+            )
+        )
+    )
+
+
+@pytest.mark.parametrize("status", [302, 304])
+def test_a_download_answered_with_an_unfollowed_redirect_is_released(status):
+    body = _Body()  # and no Location to follow
+    with pytest.raises(FulcraAPIError) as exc_info:
+        _download_client_answering(status, body).files.download("file-123")
+    assert exc_info.value.status_code == status
+    assert exc_info.value.body == b"partial"
+    assert body.closed
+
+
+def test_a_timeout_reading_a_refused_downloads_body_is_released():
+    body = _Body(stalls=True)
+    with pytest.raises(FulcraTimeoutError):
+        _download_client_answering(500, body).files.download("file-123")
+    assert body.closed
 
 
 def _cli_download_client(chunks: list[bytes], status: int = 200):

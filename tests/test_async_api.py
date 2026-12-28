@@ -18,6 +18,7 @@ import pytest
 from fulcra_api.client import AsyncFulcraAPI
 from fulcra_api.credentials import FulcraCredentials
 from fulcra_api.credentials_store import CredentialsFile
+from fulcra_api.exceptions import FulcraAPIError, FulcraTimeoutError
 
 USER_ID = "11111111-1111-4111-8111-111111111111"
 
@@ -260,3 +261,44 @@ def test_closing_an_async_download_early_releases_it():
 
     f = asyncio.run(download())
     assert f.closed and f.response.is_closed
+
+
+class _Body(httpx.AsyncByteStream):
+    """A response body that records being closed, and can time out partway."""
+
+    def __init__(self, stalls: bool = False):
+        self.stalls = stalls
+        self.closed = False
+
+    async def __aiter__(self):
+        yield b"partial"
+        if self.stalls:
+            raise httpx.ReadTimeout("timed out")
+
+    async def aclose(self):
+        self.closed = True
+
+
+def _download_answered_with(status: int, body: _Body):
+    async def handler(request):
+        return httpx.Response(status, stream=body)
+
+    api = client(handler, FulcraCredentials(access_token=make_jwt(3600)))
+    return asyncio.run(api.files.download("file-123"))
+
+
+@pytest.mark.parametrize("status", [302, 304])
+def test_an_async_download_answered_with_an_unfollowed_redirect_is_released(status):
+    body = _Body()  # and no Location to follow
+    with pytest.raises(FulcraAPIError) as exc_info:
+        _download_answered_with(status, body)
+    assert exc_info.value.status_code == status
+    assert exc_info.value.body == b"partial"
+    assert body.closed
+
+
+def test_a_timeout_reading_a_refused_async_downloads_body_is_released():
+    body = _Body(stalls=True)
+    with pytest.raises(FulcraTimeoutError):
+        _download_answered_with(500, body)
+    assert body.closed
