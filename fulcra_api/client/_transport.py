@@ -24,7 +24,6 @@ import httpx
 
 from ..credentials import FulcraCredentials
 from ..exceptions import FulcraError, FulcraRequestError, FulcraTimeoutError
-from ..oidc import FormPost, Sleep
 from ._common import _from_httpx_status_error
 
 _T = TypeVar("_T")
@@ -74,6 +73,21 @@ class Upload:
 
 
 @dataclasses.dataclass(frozen=True)
+class FormPost:
+    """A form POSTed to the login service, without the access token."""
+
+    url: str
+    form: dict
+
+
+@dataclasses.dataclass(frozen=True)
+class Sleep:
+    """Wait before the next step."""
+
+    seconds: float
+
+
+@dataclasses.dataclass(frozen=True)
 class Login:
     """Commit a new session, saving it under the credentials file lock if set."""
 
@@ -81,8 +95,7 @@ class Login:
 
 
 # The steps of an API method: yields what to send, is sent each response, and
-# returns the method's result. A login also yields the login service's
-# `FormPost` and `Sleep` (see `oidc.AuthSteps`).
+# returns the method's result.
 Steps = Generator[Union[Request, Upload, FormPost, Sleep, Login], httpx.Response, _T]
 
 

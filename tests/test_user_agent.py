@@ -12,7 +12,6 @@ import fulcra_api.cli as cli_module
 from fulcra_api import __version__
 from fulcra_api.core import FulcraAPI
 from fulcra_api.credentials_store import CredentialsFile
-from fulcra_api.oidc import FulcraOIDCProvider
 from fulcra_api.user_agent import build_user_agent, default_user_agent
 
 from .conftest import offline_client
@@ -111,17 +110,10 @@ def test_oidc_requests_send_user_agent(monkeypatch):
     )
     client = FulcraAPI(user_agent_extra="my-tool/1.0")
 
-    client.oidc.get_device_code()
-    client.oidc.get_token("refresh_token", {"refresh_token": "rt"})
+    client._run(client._device_code_steps())
+    client._run(client._token_steps("refresh_token", {"refresh_token": "rt"}))
 
     assert seen == [f"{LIBRARY} my-tool/1.0"] * 2
-
-
-def test_oidc_provider_defaults_to_library_user_agent():
-    provider = FulcraOIDCProvider(
-        domain="auth.example", client_id="cid", scope="openid", audience="aud"
-    )
-    assert provider.user_agent == LIBRARY
 
 
 def test_cli_adds_its_own_token(monkeypatch, tmp_path):

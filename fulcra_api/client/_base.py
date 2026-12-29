@@ -23,6 +23,7 @@ from typing import (
     List,
     Optional,
     Self,
+    Tuple,
     TypeVar,
     Union,
 )
@@ -30,17 +31,26 @@ from typing import (
 import httpx
 from typing_extensions import deprecated
 
-from ..credentials import FulcraCredentials
-from ..exceptions import FulcraAPIError, FulcraError, FulcraRequestError
-from ..oidc import FulcraOIDCProvider
+from ..credentials import FulcraCredentials, jwt_expiration
+from ..exceptions import (
+    FulcraAPIError,
+    FulcraAuthUnavailable,
+    FulcraError,
+    FulcraReauthRequired,
+    FulcraRequestError,
+)
 from ..user_agent import build_user_agent
 from ._catalog import Catalog
 from ._common import (
+    DEVICE_CODE_GRANT,
     FULCRA_OIDC_AUDIENCE,
     FULCRA_OIDC_CLIENT_ID,
     FULCRA_OIDC_DOMAIN,
     FULCRA_OIDC_SCOPE,
+    REFRESH_ATTEMPTS,
     REFRESH_LEEWAY,
+    REFRESH_RETRY_DELAY,
+    TOKEN_REQUEST_TIMEOUT,
     UPLOAD_TIMEOUT,
     prompt_device_login,
     show,
@@ -53,7 +63,16 @@ from ._namespace import operation
 from ._records import Records
 from ._shares import Shares
 from ._tags import Tags
-from ._transport import Login, PreparedRequest, Request, Steps, Upload, encode_body
+from ._transport import (
+    FormPost,
+    Login,
+    PreparedRequest,
+    Request,
+    Sleep,
+    Steps,
+    Upload,
+    encode_body,
+)
 from ._user import User
 from ._webhooks import Webhooks
 
@@ -138,15 +157,11 @@ class FulcraAPIBase(abc.ABC):
         self.http_client = http_client or self._default_http_client()
         self._namespaces: Dict[str, Any] = {}
 
-        # New OIDC provider which should replace most of the oidc workflow functionality here
-        self.oidc = FulcraOIDCProvider(
-            domain=oidc_domain or FULCRA_OIDC_DOMAIN,
-            client_id=oidc_client_id or FULCRA_OIDC_CLIENT_ID,
-            scope=oidc_scope or FULCRA_OIDC_SCOPE,
-            audience=oidc_audience or FULCRA_OIDC_AUDIENCE,
-            user_agent=self.user_agent,
-            http_client=self._oidc_http_client(),
-        )
+        # The login service (Auth0) and what to ask it for.
+        self.oidc_domain = oidc_domain or FULCRA_OIDC_DOMAIN
+        self.oidc_client_id = oidc_client_id or FULCRA_OIDC_CLIENT_ID
+        self.oidc_scope = oidc_scope or FULCRA_OIDC_SCOPE
+        self.oidc_audience = oidc_audience or FULCRA_OIDC_AUDIENCE
 
         # Keep checking and replacing credentials atomic on a client shared
         # by threads. Never hold this lock during IO or a callback.
@@ -157,7 +172,7 @@ class FulcraAPIBase(abc.ABC):
         self._login_generation = 0  # Changes on login, never on token refresh.
         self.fulcra_credentials = credentials
 
-        audience_url = urllib.parse.urlparse(self.oidc.audience)
+        audience_url = urllib.parse.urlparse(self.oidc_audience)
         self.fulcra_api_domain = audience_url.hostname
         self.fulcra_api_is_http = False
         if audience_url.scheme == "http":
@@ -218,7 +233,16 @@ class FulcraAPIBase(abc.ABC):
         Returns:
             The authorization URL.
         """
-        return self.oidc.make_authorization_code_url(redirect_uri, state)
+        params = {
+            "client_id": self.oidc_client_id,
+            "audience": self.oidc_audience,
+            "scope": self.oidc_scope,
+            "response_type": "code",
+            "redirect_uri": redirect_uri,
+        }
+        if state:
+            params["state"] = state
+        return f"https://{self.oidc_domain}/authorize?{urllib.parse.urlencode(params)}"
 
     @deprecated(
         "FulcraAPI.set_cached_access_token() is deprecated; use fulcra_credentials.access_token instead."
@@ -392,10 +416,6 @@ class FulcraAPIBase(abc.ABC):
     def _default_http_client(self) -> Any:
         """The HTTP client to use when none is passed to the constructor."""
 
-    def _oidc_http_client(self) -> httpx.Client:
-        """The blocking HTTP client for `self.oidc`'s login methods."""
-        return self.http_client
-
     @abc.abstractmethod
     def _run(self, steps: Steps[_T]) -> Any:
         """Perform an API method's steps and return (or await to) its result."""
@@ -502,9 +522,7 @@ class FulcraAPIBase(abc.ABC):
             return
 
         try:
-            credentials = yield from self.oidc.device_flow_steps(
-                prompt_callback=prompt_device_login
-            )
+            credentials = yield from self._device_flow_steps(prompt_device_login)
         except Exception as exc:
             raise Exception("Authorization failed. Re-run these calls") from exc
         yield Login(credentials)
@@ -531,7 +549,7 @@ class FulcraAPIBase(abc.ABC):
             Exception: If the token exchange fails.
         """
         try:
-            credentials = yield from self.oidc.token_steps(
+            credentials = yield from self._token_steps(
                 "authorization_code", {"code": code, "redirect_uri": redirect_uri}
             )
         except Exception as exc:
@@ -549,6 +567,121 @@ class FulcraAPIBase(abc.ABC):
             with self._credentials_lock:
                 self.fulcra_credentials = credentials
                 self._login_generation += 1
+
+    # --- the login service's OAuth 2.0 endpoints, as steps
+
+    def _device_code_steps(self) -> Steps[Tuple[str, str, str, int, int]]:
+        """Request a device code. Returns (device code, verification URI,
+        user code, seconds it's valid for, seconds between polls)."""
+        response = yield FormPost(
+            f"https://{self.oidc_domain}/oauth/device/code",
+            {
+                "client_id": self.oidc_client_id,
+                "audience": self.oidc_audience,
+                "scope": self.oidc_scope,
+            },
+        )
+        data = response.json()
+        return (
+            data["device_code"],
+            data["verification_uri_complete"],
+            data["user_code"],
+            data["expires_in"],
+            data["interval"],
+        )
+
+    def _token_steps(self, grant_type: str, form: dict) -> Steps[FulcraCredentials]:
+        """Fetch a token from /oauth/token with the given grant."""
+        response = yield FormPost(
+            f"https://{self.oidc_domain}/oauth/token",
+            {"client_id": self.oidc_client_id, "grant_type": grant_type} | form,
+        )
+        return _credentials_from_token_response(response.json())
+
+    def _poll_for_token_steps(
+        self,
+        device_code: str,
+        poll_timeout: datetime.timedelta = datetime.timedelta(seconds=900),
+        poll_interval: datetime.timedelta = datetime.timedelta(seconds=5),
+    ) -> Steps[FulcraCredentials]:
+        """Wait for the user to approve a device code."""
+        end_at = datetime.datetime.now() + poll_timeout
+        while True:
+            try:
+                return (
+                    yield from self._token_steps(
+                        DEVICE_CODE_GRANT, {"device_code": device_code}
+                    )
+                )
+            except FulcraAPIError as e:
+                try:
+                    error = e.json().get("error")
+                except ValueError:
+                    error = None
+                if e.status_code == 403 and error == "expired_token":
+                    raise Exception(e.json().get("error_description"))
+                if e.status_code == 403 and error == "access_denied":
+                    raise Exception("User cancelled request")
+                if e.status_code == 429:
+                    poll_interval += poll_interval
+                elif not (e.status_code == 403 and error == "authorization_pending"):
+                    raise
+                if datetime.datetime.now() > end_at:
+                    raise Exception("Polling timeout")
+                yield Sleep(poll_interval.total_seconds())
+
+    def _device_flow_steps(
+        self, prompt_callback: Optional[Callable] = None
+    ) -> Steps[FulcraCredentials]:
+        """Get a device code, prompt the user via `prompt_callback(device
+        code, URL to visit, code it shows)`, then wait for their approval."""
+        device_code, uri, code, timeout, interval = yield from self._device_code_steps()
+        if prompt_callback is not None:
+            prompt_callback(device_code, uri, code)
+        return (
+            yield from self._poll_for_token_steps(
+                device_code,
+                poll_timeout=datetime.timedelta(seconds=timeout),
+                poll_interval=datetime.timedelta(seconds=interval),
+            )
+        )
+
+    def _refresh_steps(
+        self, credentials: FulcraCredentials
+    ) -> Steps[FulcraCredentials]:
+        """
+        Exchange `credentials`' refresh token for new credentials, retrying
+        failures that are likely to be temporary.
+
+        Raises:
+            FulcraReauthRequired: the login service rejected the refresh token.
+            FulcraAuthUnavailable: it couldn't be reached, or kept failing.
+        """
+        if credentials.refresh_token is None:
+            raise Exception("No refresh token available to refresh credentials with")
+        form = {"refresh_token": credentials.refresh_token, "scope": self.oidc_scope}
+
+        delay = REFRESH_RETRY_DELAY
+        error: Optional[Exception] = None
+        for attempt in range(REFRESH_ATTEMPTS):
+            try:
+                return (yield from self._token_steps("refresh_token", form))
+            except Exception as exc:
+                # Connection errors, timeouts, 5xx, 408, 429 and malformed
+                # responses are worth retrying; a rejected refresh token isn't.
+                if (
+                    isinstance(exc, FulcraAPIError)
+                    and 400 <= exc.status_code < 500
+                    and exc.status_code not in (408, 429)
+                ):
+                    raise FulcraReauthRequired(_token_error(exc)) from exc
+                error = exc
+            if attempt + 1 < REFRESH_ATTEMPTS:
+                yield Sleep(delay)
+                delay *= 2
+        raise FulcraAuthUnavailable(
+            f"could not reach the Fulcra login service to refresh the access token: {error}"
+        ) from error
 
     # --- calendars
 
@@ -879,6 +1012,19 @@ class FulcraAPIBase(abc.ABC):
             timeout=UPLOAD_TIMEOUT,
         )
 
+    def _prepare_form(self, post: FormPost) -> PreparedRequest:
+        """The HTTP arguments for a form POSTed to the login service."""
+        return PreparedRequest(
+            method="POST",
+            url=post.url,
+            headers={
+                "Content-Type": "application/x-www-form-urlencoded",
+                "User-Agent": self.user_agent,
+            },
+            content=urllib.parse.urlencode(post.form).encode(),
+            timeout=TOKEN_REQUEST_TIMEOUT,
+        )
+
     # --- token decisions
 
     def _should_refresh_before_request(self) -> bool:
@@ -946,3 +1092,34 @@ class FulcraAPIBase(abc.ABC):
 
         if self.refresh_callback is not None:
             self.refresh_callback(new_creds)
+
+
+def _credentials_from_token_response(body: dict) -> FulcraCredentials:
+    """Credentials from a successful /oauth/token response."""
+    if "access_token" not in body:
+        raise Exception("Got invalid response when requesting token")
+    access_token = body["access_token"]
+    expiration = jwt_expiration(access_token) or datetime.datetime.now(
+        datetime.timezone.utc
+    ) + datetime.timedelta(seconds=float(body["expires_in"]))
+    return FulcraCredentials(
+        access_token=access_token,
+        access_token_expiration=expiration,
+        refresh_token=body.get("refresh_token"),
+        id_token=body.get("id_token"),
+    )
+
+
+def _token_error(exc: Exception) -> str:
+    """The OAuth error from a failed /oauth/token response, e.g. "invalid_grant: ..." """
+    if not isinstance(exc, FulcraAPIError):
+        return str(exc)
+    try:
+        body = exc.json()
+        return ": ".join(
+            str(part)
+            for part in (body.get("error"), body.get("error_description"))
+            if part
+        ) or str(exc)
+    except Exception:
+        return str(exc)

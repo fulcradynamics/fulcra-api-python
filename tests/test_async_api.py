@@ -152,12 +152,6 @@ def test_closes_only_a_client_it_created():
     assert not given.is_closed
 
 
-def test_login_methods_get_a_blocking_client():
-    api = AsyncFulcraAPI()
-    assert isinstance(api.http_client, httpx.AsyncClient)
-    assert isinstance(api.oidc.http_client, httpx.Client)
-
-
 def test_methods_without_io_are_plain():
     api = AsyncFulcraAPI(credentials=FulcraCredentials(access_token=make_jwt(3600)))
     assert api.get_fulcra_userid() == USER_ID

@@ -6,14 +6,15 @@ from typing import Any, List, Optional, TypeVar, Union
 import httpx
 
 from ..exceptions import FulcraAuthError, FulcraError
-from ..oidc import TOKEN_REQUEST_TIMEOUT, FormPost, Sleep
 from ._access import FulcraDataAccessMixin
 from ._base import FulcraAPIBase
 from ._common import DEFAULT_TIMEOUT
 from ._transport import (
+    FormPost,
     Login,
     PreparedRequest,
     Request,
+    Sleep,
     Steps,
     Upload,
     check_response,
@@ -58,11 +59,6 @@ class AsyncFulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
 
     def _default_http_client(self) -> httpx.AsyncClient:
         return httpx.AsyncClient(timeout=DEFAULT_TIMEOUT, follow_redirects=True)
-
-    def _oidc_http_client(self) -> httpx.Client:
-        # `self.oidc`'s own login methods block; they get a client of their
-        # own. This client's logins run on its async one.
-        return httpx.Client(timeout=TOKEN_REQUEST_TIMEOUT)
 
     async def aclose(self) -> None:
         """Close the HTTP client, if this client created it."""
@@ -109,8 +105,8 @@ class AsyncFulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
     async def _perform(self, step: Union[Request, Upload, FormPost]) -> httpx.Response:
         """Send one request, refreshing the token as needed, and check it."""
         if isinstance(step, FormPost):
-            return await self._post_form(step)
-        if isinstance(step, Upload):
+            response = await self._send(self._prepare_form(step))
+        elif isinstance(step, Upload):
             prepared = self._prepare_upload(step)
             prepared.content = _async_content(prepared.content)
             response = await self._send(prepared)
@@ -169,16 +165,6 @@ class AsyncFulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
             return await self.http_client.request(**prepared.send_kwargs())
         except httpx.RequestError as exc:
             raise transport_error(exc, prepared.url, prepared.method) from exc
-
-    async def _post_form(self, step: FormPost) -> httpx.Response:
-        try:
-            response = await self.http_client.request(
-                **self.oidc.form_request(step.url, step.form)
-            )
-        except httpx.RequestError as exc:
-            raise transport_error(exc, step.url, "POST") from exc
-        self.oidc.check_form_response(response)
-        return response
 
     async def fulcra_api(
         self,
@@ -290,7 +276,7 @@ class AsyncFulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
 
     async def _exchange_refresh_token(self) -> None:
         before = self._logged_in()
-        refreshed = await self._run(self.oidc.refresh_steps(before))
+        refreshed = await self._run(self._refresh_steps(before))
         self._accept_refreshed_credentials(before, refreshed)
 
 

@@ -12,19 +12,21 @@ from typing_extensions import deprecated
 from ..exceptions import (
     FulcraAuthError,
 )
-from ..oidc import DEVICE_CODE_GRANT, FormPost, Sleep
 from ._access import FulcraDataFrameMixin
 from ._base import FulcraAPIBase
 from ._common import (
     DEFAULT_TIMEOUT,
+    DEVICE_CODE_GRANT,
     UNSET,
 )
 from ._files import FileDownload
 from ._group_participant import FulcraGroupParticipant
 from ._transport import (
+    FormPost,
     Login,
     PreparedRequest,
     Request,
+    Sleep,
     Steps,
     Upload,
     check_response,
@@ -77,8 +79,8 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
     def _perform(self, step: Union[Request, Upload, FormPost]) -> httpx.Response:
         """Send one request, refreshing the token as needed, and check it."""
         if isinstance(step, FormPost):
-            return self._post_form(step)
-        if isinstance(step, Upload):
+            response = self._send(self._prepare_form(step))
+        elif isinstance(step, Upload):
             response = self._send(self._prepare_upload(step))
         else:
             login_generation = self._login_generation
@@ -130,16 +132,6 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
         except httpx.RequestError as exc:
             raise transport_error(exc, prepared.url, prepared.method) from exc
 
-    def _post_form(self, step: FormPost) -> httpx.Response:
-        try:
-            response = self.http_client.request(
-                **self.oidc.form_request(step.url, step.form)
-            )
-        except httpx.RequestError as exc:
-            raise transport_error(exc, step.url, "POST") from exc
-        self.oidc.check_form_response(response)
-        return response
-
     @deprecated(
         "FulcraAPI.get_token() is deprecated; use FulcraAPI.authorize() instead."
     )
@@ -156,7 +148,7 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
 
         try:
             creds = self._run(
-                self.oidc.token_steps(DEVICE_CODE_GRANT, {"device_code": device_code})
+                self._token_steps(DEVICE_CODE_GRANT, {"device_code": device_code})
             )
             return (
                 creds.access_token,
@@ -223,7 +215,7 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
 
     def _exchange_refresh_token(self):
         before = self._logged_in()
-        refreshed = self.oidc.refresh_credentials(before)
+        refreshed = self._run(self._refresh_steps(before))
         self._accept_refreshed_credentials(before, refreshed)
 
     def refresh_if_expiring(self):
