@@ -14,9 +14,11 @@ Both talk to the same Fulcra account and need Python 3.11 or newer.
 Run it without installing using [`uv`](https://docs.astral.sh/uv/):
 
 ```shell
-uvx fulcra-api auth login          # opens a browser to log in; the login is cached
+uvx fulcra-api@latest auth login   # opens a browser to log in; the login is cached
 uvx fulcra-api user-info
 ```
+
+Keep `@latest` on the first run: without it, a machine whose only Python is older than 3.11 gets an old release that has no command.
 
 Or install it with `pip install fulcra-api` and run `fulcra`.
 
@@ -40,7 +42,7 @@ fulcra file download /projects/beta/notes.md -
 fulcra share create --name "Project decisions" --data-type Event/<UUID> --user-id <USER-UUID>
 ```
 
-The commands fall into four groups:
+The commands fall into five groups:
 
 - **Data types and records:** `catalog`, `data-type`, `record`, `get-records`, `delete`, `data-updates`, `metric-time-series`.
 - **Files:** `file`.

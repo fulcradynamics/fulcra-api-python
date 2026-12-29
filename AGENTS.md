@@ -284,7 +284,7 @@ Ready-to-run notebooks are in the [Fulcra demos repository](https://github.com/f
 ## Support
 
 - **Email:** support@fulcradynamics.com
-- **Discord:** [Fulcra Discord](https://discord.gg/fulcra)
+- **Discord:** [Fulcra Discord](https://discord.com/invite/aunahVEnPU)
 - **GitHub:** [github.com/fulcradynamics](https://github.com/fulcradynamics)
 
 ## Official domains
