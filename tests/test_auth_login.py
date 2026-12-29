@@ -27,15 +27,8 @@ DEVICE = (
 @pytest.fixture
 def client(monkeypatch):
     client = offline_client()
-    client.oidc = MagicMock()
-    client.oidc.get_device_code.return_value = DEVICE
-
-    def authorize(prompt_callback):
-        prompt_callback(DEVICE[0], DEVICE[1], DEVICE[2])
-        return "creds"
-
-    client.oidc.authorize_via_device_flow.side_effect = authorize
-    client.oidc.poll_for_token.return_value = "creds"
+    client.get_device_code = MagicMock(return_value=DEVICE)
+    client.poll_for_token = MagicMock(return_value="creds")
     saved = []
     monkeypatch.setattr(
         auth_module, "save_creds", lambda store, creds: saved.append(creds)
@@ -62,8 +55,7 @@ def test_unattended_login_prints_the_link_and_exits(client, monkeypatch):
     assert f"fulcra-api auth login --device-code {DEVICE[0]}" in result.output
     assert "--wait" in result.output
     # it didn't wait for approval, and saved nothing
-    client.oidc.authorize_via_device_flow.assert_not_called()
-    client.oidc.poll_for_token.assert_not_called()
+    client.poll_for_token.assert_not_called()
     assert client.saved == []
 
 
@@ -71,7 +63,7 @@ def test_attended_login_waits_for_approval(client, monkeypatch):
     result = run(client, attended=True, monkeypatch=monkeypatch)
 
     assert result.exit_code == 0, result.output
-    client.oidc.authorize_via_device_flow.assert_called_once()
+    client.poll_for_token.assert_called_once()
     assert DEVICE[1] in result.output and DEVICE[2] in result.output
     assert "(AI agents: show this link and code to the person now" in result.output
     assert "Authorization successful" in result.output
@@ -82,7 +74,7 @@ def test_wait_keeps_waiting_when_unattended(client, monkeypatch):
     result = run(client, ["--wait"], monkeypatch=monkeypatch)
 
     assert result.exit_code == 0, result.output
-    client.oidc.authorize_via_device_flow.assert_called_once()
+    client.poll_for_token.assert_called_once()
     assert client.saved == ["creds"]
 
 
@@ -92,14 +84,14 @@ def test_get_auth_url_at_a_terminal_keeps_its_output(client, monkeypatch):
     assert result.exit_code == 0, result.output
     assert "complete authentication with the device code by running" in result.output
     assert "NOTE FOR AI AGENTS" not in result.output
-    client.oidc.authorize_via_device_flow.assert_not_called()
+    client.poll_for_token.assert_not_called()
 
 
 def test_device_code_finishes_the_login(client, monkeypatch):
     result = run(client, ["--device-code", DEVICE[0]], monkeypatch=monkeypatch)
 
     assert result.exit_code == 0, result.output
-    assert client.oidc.poll_for_token.call_args.kwargs["device_code"] == DEVICE[0]
+    assert client.poll_for_token.call_args.kwargs["device_code"] == DEVICE[0]
     assert client.saved == ["creds"]
 
 
@@ -111,4 +103,4 @@ def test_wait_conflicts(client, monkeypatch, args):
 
     assert result.exit_code != 0
     assert "--wait can't be combined" in result.output
-    client.oidc.get_device_code.assert_not_called()
+    client.get_device_code.assert_not_called()

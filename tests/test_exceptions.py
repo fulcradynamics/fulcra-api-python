@@ -164,7 +164,7 @@ def test_login_translates_http_and_transport_errors():
         http_client=httpx.Client(transport=httpx.MockTransport(fail_http))
     )
     with pytest.raises(FulcraAPIError) as excinfo:
-        client._run(client._device_code_steps())
+        client.get_device_code()
     assert excinfo.value.status_code == 400
     assert excinfo.value.json() == {"error": "invalid_request"}
 

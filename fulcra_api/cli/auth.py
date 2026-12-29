@@ -133,7 +133,7 @@ def login(
     )
     if get_auth_url or unattended:
         try:
-            device_code, uri, code, timeout, interval = fulcra_api.oidc.get_device_code()
+            device_code, uri, code, timeout, interval = fulcra_api.get_device_code()
         except Exception as exc:
             print(exc)
             raise click.ClickException("Authorization failed, try again.") from exc
@@ -143,7 +143,7 @@ def login(
 
     if device_code is not None:
         try:
-            creds = fulcra_api.oidc.poll_for_token(
+            creds = fulcra_api.poll_for_token(
                 device_code=device_code,
                 poll_timeout=datetime.timedelta(seconds=poll_timeout),
                 poll_interval=datetime.timedelta(seconds=poll_interval),
@@ -172,8 +172,12 @@ def login(
         )
 
     try:
-        creds = fulcra_api.oidc.authorize_via_device_flow(
-            prompt_callback=prompt
+        device_code, uri, code, timeout, interval = fulcra_api.get_device_code()
+        prompt(device_code, uri, code)
+        creds = fulcra_api.poll_for_token(
+            device_code=device_code,
+            poll_timeout=datetime.timedelta(seconds=timeout),
+            poll_interval=datetime.timedelta(seconds=interval),
         )
     except Exception as exc:
         raise click.ClickException(

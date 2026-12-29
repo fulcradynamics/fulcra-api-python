@@ -110,7 +110,7 @@ def test_oidc_requests_send_user_agent(monkeypatch):
     )
     client = FulcraAPI(user_agent_extra="my-tool/1.0")
 
-    client._run(client._device_code_steps())
+    client.get_device_code()
     client._run(client._token_steps("refresh_token", {"refresh_token": "rt"}))
 
     assert seen == [f"{LIBRARY} my-tool/1.0"] * 2

@@ -522,7 +522,20 @@ class FulcraAPIBase(abc.ABC):
             return
 
         try:
-            credentials = yield from self._device_flow_steps(prompt_device_login)
+            (
+                device_code,
+                uri,
+                code,
+                timeout,
+                interval,
+            ) = yield from FulcraAPIBase.get_device_code.steps(self)
+            prompt_device_login(device_code, uri, code)
+            credentials = yield from FulcraAPIBase.poll_for_token.steps(
+                self,
+                device_code,
+                poll_timeout=datetime.timedelta(seconds=timeout),
+                poll_interval=datetime.timedelta(seconds=interval),
+            )
         except Exception as exc:
             raise Exception("Authorization failed. Re-run these calls") from exc
         yield Login(credentials)
@@ -568,11 +581,20 @@ class FulcraAPIBase(abc.ABC):
                 self.fulcra_credentials = credentials
                 self._login_generation += 1
 
-    # --- the login service's OAuth 2.0 endpoints, as steps
+    # --- the login service's OAuth 2.0 endpoints
 
-    def _device_code_steps(self) -> Steps[Tuple[str, str, str, int, int]]:
-        """Request a device code. Returns (device code, verification URI,
-        user code, seconds it's valid for, seconds between polls)."""
+    @operation
+    def get_device_code(self) -> Steps[Tuple[str, str, str, int, int]]:
+        """
+        Start a device login (OAuth 2.0 Device Authorization Flow), for
+        logging in without waiting: show the person the URL, then call
+        `poll_for_token` with the device code.
+
+        Returns:
+            (device code, verification URL for the person to open, the code
+            that page shows, seconds the device code is valid for, seconds
+            to wait between polls)
+        """
         response = yield FormPost(
             f"https://{self.oidc_domain}/oauth/device/code",
             {
@@ -598,13 +620,22 @@ class FulcraAPIBase(abc.ABC):
         )
         return _credentials_from_token_response(response.json())
 
-    def _poll_for_token_steps(
+    @operation
+    def poll_for_token(
         self,
         device_code: str,
         poll_timeout: datetime.timedelta = datetime.timedelta(seconds=900),
         poll_interval: datetime.timedelta = datetime.timedelta(seconds=5),
     ) -> Steps[FulcraCredentials]:
-        """Wait for the user to approve a device code."""
+        """
+        Wait for the person to approve a device code from `get_device_code`,
+        and return the new credentials. This doesn't log the client in with
+        them.
+
+        Raises:
+            Exception: the code expired, the person declined, or
+                `poll_timeout` passed first.
+        """
         end_at = datetime.datetime.now() + poll_timeout
         while True:
             try:
@@ -629,22 +660,6 @@ class FulcraAPIBase(abc.ABC):
                 if datetime.datetime.now() > end_at:
                     raise Exception("Polling timeout")
                 yield Sleep(poll_interval.total_seconds())
-
-    def _device_flow_steps(
-        self, prompt_callback: Optional[Callable] = None
-    ) -> Steps[FulcraCredentials]:
-        """Get a device code, prompt the user via `prompt_callback(device
-        code, URL to visit, code it shows)`, then wait for their approval."""
-        device_code, uri, code, timeout, interval = yield from self._device_code_steps()
-        if prompt_callback is not None:
-            prompt_callback(device_code, uri, code)
-        return (
-            yield from self._poll_for_token_steps(
-                device_code,
-                poll_timeout=datetime.timedelta(seconds=timeout),
-                poll_interval=datetime.timedelta(seconds=interval),
-            )
-        )
 
     def _refresh_steps(
         self, credentials: FulcraCredentials
