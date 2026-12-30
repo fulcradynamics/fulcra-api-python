@@ -1,0 +1,23 @@
+{
+  "requests": [
+    {
+      "body": {
+        "json": {
+          "datashare_name": "Renamed",
+          "group_permissions": [],
+          "time_end": null
+        }
+      },
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "content-type": "application/json",
+        "user-agent": "<client user agent>"
+      },
+      "method": "PUT",
+      "url": "https://api.fulcradynamics.com/user/v1/datashare/cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+    }
+  ],
+  "result": {
+    "ok": true
+  }
+}

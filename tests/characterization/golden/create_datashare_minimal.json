@@ -1,0 +1,29 @@
+{
+  "requests": [
+    {
+      "body": {
+        "json": {
+          "datashare_name": "All",
+          "fulcra_data_types": [],
+          "fulcra_user_name": "11111111-1111-4111-8111-111111111111",
+          "permissions": [],
+          "share_all_data": true,
+          "time_end": null,
+          "time_start": null
+        }
+      },
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "content-type": "application/json",
+        "user-agent": "<client user agent>"
+      },
+      "method": "POST",
+      "url": "https://api.fulcradynamics.com/user/v1/datashare"
+    }
+  ],
+  "result": {
+    "datashare": {
+      "datashare_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+    }
+  }
+}

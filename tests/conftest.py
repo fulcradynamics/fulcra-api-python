@@ -25,6 +25,11 @@ def pytest_addoption(parser):
         action="store_true",
         help="also run tests against a real Fulcra backend (needs a device login)",
     )
+    parser.addoption(
+        "--update-golden",
+        action="store_true",
+        help="rewrite the characterization tests' golden files from current behavior",
+    )
 
 
 def pytest_configure(config):

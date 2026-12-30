@@ -1,0 +1,47 @@
+{
+  "raises": {
+    "message": "9e9e9e9e-0000-4000-8000-000000000002 is one of your own messages. Answer theirs: use the id of a message on their channel.",
+    "type": "ValueError"
+  },
+  "requests": [
+    {
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "user-agent": "<client user agent>"
+      },
+      "method": "GET",
+      "url": "https://api.fulcradynamics.com/user/v1/datashare"
+    },
+    {
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "user-agent": "<client user agent>"
+      },
+      "method": "GET",
+      "url": "https://api.fulcradynamics.com/user/v1/dataset"
+    },
+    {
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "user-agent": "<client user agent>"
+      },
+      "method": "GET",
+      "query": [
+        "q={__name__=\"Event/c0c0c0c0-0000-4000-8000-000000000002\"}[2592000s] @ 1782907200",
+        "fulcra_userid=22222222-2222-4222-8222-222222222222"
+      ],
+      "url": "https://api.fulcradynamics.com/data/v1/records"
+    },
+    {
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "user-agent": "<client user agent>"
+      },
+      "method": "GET",
+      "query": [
+        "q={__name__=\"Event/c0c0c0c0-0000-4000-8000-000000000001\"}[2592000s] @ 1782907200"
+      ],
+      "url": "https://api.fulcradynamics.com/data/v1/records"
+    }
+  ]
+}

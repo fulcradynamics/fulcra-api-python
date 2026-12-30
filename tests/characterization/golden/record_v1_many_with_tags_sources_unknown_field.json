@@ -1,0 +1,83 @@
+{
+  "requests": [
+    {
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "user-agent": "<client user agent>"
+      },
+      "method": "GET",
+      "url": "https://api.fulcradynamics.com/user/v1alpha1/tag"
+    },
+    {
+      "body": {
+        "json": {
+          "name": "b"
+        }
+      },
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "content-type": "application/json",
+        "user-agent": "<client user agent>"
+      },
+      "method": "POST",
+      "url": "https://api.fulcradynamics.com/user/v1alpha1/tag"
+    },
+    {
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "user-agent": "<client user agent>"
+      },
+      "method": "GET",
+      "url": "https://api.fulcradynamics.com/data/v1/catalog/Event/eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee/v1/schema"
+    },
+    {
+      "body": {
+        "ends_with_newline": true,
+        "jsonl": [
+          {
+            "repo": "a",
+            "sources": [
+              "s1"
+            ],
+            "tags": [
+              "t9",
+              "t1",
+              "t2"
+            ]
+          },
+          {
+            "extra": 1,
+            "repo": "b",
+            "sources": [
+              "s0",
+              "s1"
+            ],
+            "tags": [
+              "t1",
+              "t2"
+            ]
+          }
+        ]
+      },
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "content-type": "application/x-jsonl",
+        "user-agent": "<client user agent>"
+      },
+      "method": "POST",
+      "query": [
+        "api_version=v1"
+      ],
+      "url": "https://api.fulcradynamics.com/ingest/v1/record/Event/eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
+    }
+  ],
+  "result": {
+    "data_type": "Event/eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+    "delivery": "batch",
+    "record_count": 2,
+    "upload_id": "up-1",
+    "warnings": [
+      "record 2: field 'extra' isn't part of Event/eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee and will be dropped; its fields are: end_time, id, repo, seconds, sources, start_time, tags"
+    ]
+  }
+}

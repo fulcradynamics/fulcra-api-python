@@ -1,0 +1,13 @@
+{
+  "requests": [
+    {
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "user-agent": "<client user agent>"
+      },
+      "method": "DELETE",
+      "url": "https://api.fulcradynamics.com/input/v1/webhook/w1"
+    }
+  ],
+  "result": null
+}

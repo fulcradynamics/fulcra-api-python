@@ -1,0 +1,7 @@
+{
+  "raises": {
+    "message": "Group participant queries are not supported for v1 data types.",
+    "type": "ValueError"
+  },
+  "requests": []
+}

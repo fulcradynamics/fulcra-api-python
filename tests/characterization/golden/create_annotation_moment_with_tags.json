@@ -1,0 +1,51 @@
+{
+  "requests": [
+    {
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "user-agent": "<client user agent>"
+      },
+      "method": "GET",
+      "url": "https://api.fulcradynamics.com/user/v1alpha1/tag"
+    },
+    {
+      "body": {
+        "json": {
+          "name": "b"
+        }
+      },
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "content-type": "application/json",
+        "user-agent": "<client user agent>"
+      },
+      "method": "POST",
+      "url": "https://api.fulcradynamics.com/user/v1alpha1/tag"
+    },
+    {
+      "body": {
+        "json": {
+          "annotation_type": "moment",
+          "description": "",
+          "measurement_spec": null,
+          "name": "Coffee",
+          "spec": null,
+          "tags": [
+            "t1",
+            "t2"
+          ]
+        }
+      },
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "content-type": "application/json",
+        "user-agent": "<client user agent>"
+      },
+      "method": "POST",
+      "url": "https://api.fulcradynamics.com/user/v1alpha1/annotation"
+    }
+  ],
+  "result": {
+    "id": "ann-1"
+  }
+}

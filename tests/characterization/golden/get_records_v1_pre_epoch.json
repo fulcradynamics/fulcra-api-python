@@ -1,0 +1,16 @@
+{
+  "requests": [
+    {
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "user-agent": "<client user agent>"
+      },
+      "method": "GET",
+      "query": [
+        "q=HeartRate[34560005s] @ 0 offset 3252d86395s"
+      ],
+      "url": "https://api.fulcradynamics.com/data/v1/records"
+    }
+  ],
+  "result": []
+}

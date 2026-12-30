@@ -1,0 +1,22 @@
+{
+  "requests": [
+    {
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "user-agent": "<client user agent>"
+      },
+      "method": "GET",
+      "query": [
+        "start_time=2026-06-01T00:00:00Z",
+        "end_time=2026-06-02T00:00:00Z"
+      ],
+      "url": "https://api.fulcradynamics.com/user/v1/shared/22222222-2222-4222-8222-222222222222/data_types"
+    }
+  ],
+  "result": {
+    "all_data_types": false,
+    "fulcra_data_types": [
+      "Event/eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
+    ]
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "raises": {
+    "message": "HTTP 403: Forbidden",
+    "status_code": 403,
+    "type": "FulcraAPIError"
+  },
+  "requests": [
+    {
+      "body": {
+        "json": {
+          "content_length": 1,
+          "content_type": "text/plain",
+          "name": "a.txt",
+          "path": "/"
+        }
+      },
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "content-type": "application/json",
+        "user-agent": "<client user agent>"
+      },
+      "method": "POST",
+      "url": "https://api.fulcradynamics.com/input/v1/file_upload"
+    },
+    {
+      "body": {
+        "raw": "x"
+      },
+      "headers": {
+        "content-type": "text/plain",
+        "user-agent": "<client user agent>"
+      },
+      "method": "POST",
+      "url": "https://upload.example/x"
+    }
+  ]
+}

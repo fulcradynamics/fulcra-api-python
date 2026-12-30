@@ -1,0 +1,7 @@
+{
+  "raises": {
+    "message": "max_peers can't be negative.",
+    "type": "ValueError"
+  },
+  "requests": []
+}

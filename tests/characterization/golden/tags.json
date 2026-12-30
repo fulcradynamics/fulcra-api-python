@@ -1,0 +1,18 @@
+{
+  "requests": [
+    {
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "user-agent": "<client user agent>"
+      },
+      "method": "GET",
+      "url": "https://api.fulcradynamics.com/user/v1alpha1/tag"
+    }
+  ],
+  "result": [
+    {
+      "id": "t1",
+      "name": "a"
+    }
+  ]
+}

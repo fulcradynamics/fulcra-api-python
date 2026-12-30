@@ -1,0 +1,7 @@
+{
+  "raises": {
+    "message": "Fetching the latest record is only supported for v1 data types; provide a time range instead (data type 'MomentAnnotation').",
+    "type": "ValueError"
+  },
+  "requests": []
+}

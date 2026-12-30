@@ -1,0 +1,36 @@
+{
+  "requests": [
+    {
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "user-agent": "<client user agent>"
+      },
+      "method": "GET",
+      "url": "https://api.fulcradynamics.com/user/v1alpha1/tag"
+    },
+    {
+      "body": {
+        "json": {
+          "name": "b"
+        }
+      },
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "content-type": "application/json",
+        "user-agent": "<client user agent>"
+      },
+      "method": "POST",
+      "url": "https://api.fulcradynamics.com/user/v1alpha1/tag"
+    }
+  ],
+  "result": [
+    {
+      "id": "t1",
+      "name": "a"
+    },
+    {
+      "id": "t2",
+      "name": "b"
+    }
+  ]
+}

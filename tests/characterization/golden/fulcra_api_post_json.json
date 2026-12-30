@@ -1,0 +1,24 @@
+{
+  "requests": [
+    {
+      "body": {
+        "json": {
+          "k": [
+            1,
+            2
+          ]
+        }
+      },
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "content-type": "application/json",
+        "user-agent": "<client user agent>"
+      },
+      "method": "POST",
+      "url": "https://api.fulcradynamics.com/p"
+    }
+  ],
+  "result": {
+    "repr": "b'{}'"
+  }
+}

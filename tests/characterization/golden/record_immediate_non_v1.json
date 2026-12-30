@@ -1,0 +1,7 @@
+{
+  "raises": {
+    "message": "Immediate delivery is only supported for v1 data types, not MomentAnnotation (v1alpha1).",
+    "type": "ValueError"
+  },
+  "requests": []
+}

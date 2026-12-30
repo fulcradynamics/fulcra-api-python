@@ -1,0 +1,16 @@
+{
+  "raises": {
+    "message": "Schema not found for Event/eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee.",
+    "type": "SchemaNotFoundError"
+  },
+  "requests": [
+    {
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "user-agent": "<client user agent>"
+      },
+      "method": "GET",
+      "url": "https://api.fulcradynamics.com/data/v1/catalog/Event/eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee/v1/schema"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "requests": [
+    {
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "user-agent": "<client user agent>"
+      },
+      "method": "DELETE",
+      "url": "https://api.fulcradynamics.com/user/v1/group/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+    }
+  ],
+  "result": null
+}

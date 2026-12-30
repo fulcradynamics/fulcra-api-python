@@ -1,0 +1,36 @@
+{
+  "requests": [
+    {
+      "body": {
+        "json": {
+          "agreement_markdown": "a",
+          "description": "desc",
+          "detail_markdown": "d",
+          "friendly_id": "f",
+          "fulcra_data_types": [
+            "StepCount"
+          ],
+          "group_url": "https://x.example",
+          "header_image_url": "h",
+          "is_public": false,
+          "preview_image_url": "p",
+          "responsible_entity": "Fulcra",
+          "time_end": "2026-08-01T00:00:00-07:00",
+          "time_start": "2026-07-01T00:00:00+00:00",
+          "title": "Step Challenge",
+          "withdraw_markdown": "w"
+        }
+      },
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "content-type": "application/json",
+        "user-agent": "<client user agent>"
+      },
+      "method": "POST",
+      "url": "https://api.fulcradynamics.com/user/v1/group"
+    }
+  ],
+  "result": {
+    "group_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+  }
+}
