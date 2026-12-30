@@ -216,7 +216,8 @@ def file_download(
     "user_ids",
     multiple=True,
     required=True,
-    help="Fulcra user ID to share the file with. Can be specified multiple times.",
+    callback=resolve_user_id,
+    help="Fulcra user ID or handle to share the file with. Can be specified multiple times.",
 )
 @click.option(
     "--name",

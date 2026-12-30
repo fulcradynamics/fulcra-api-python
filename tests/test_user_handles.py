@@ -194,3 +194,15 @@ def test_share_create_with_an_unknown_handle_shares_nothing(client, server):
     assert result.exit_code == 2
     assert "no Fulcra user has the handle 'alcie'" in result.output
     assert server.requests == []
+
+
+def test_file_share_by_handle(client, server):
+    result = CliRunner().invoke(
+        files.file_share, ["/notes.md", "--to", "alice", "--to", BOB], obj=client
+    )
+
+    assert result.exit_code == 0, result.output
+    assert _body(server, "POST")["permissions"] == [
+        {"allowed_fulcra_userid": ALICE},
+        {"allowed_fulcra_userid": BOB},
+    ]
