@@ -4,9 +4,7 @@ or otherwise can't mean what the user wants. Each is refused up front rather
 than quietly changing what the command does.
 """
 
-import io
 from datetime import datetime, timedelta, timezone
-from urllib.error import HTTPError
 
 import click
 import pytest
@@ -21,6 +19,7 @@ from fulcra_api.cli.data_types import (
 from fulcra_api.cli.files import file_list
 from fulcra_api.cli.tags import tag
 from fulcra_api.cli.utils import error_message, reject_blank, valid_user_id
+from fulcra_api.exceptions import FulcraAPIError
 
 from .conftest import offline_client
 
@@ -214,7 +213,7 @@ def test_non_uuid_user_id_is_refused_as_itself_not_as_data_type():
 
 
 def _http_error(code, body: bytes):
-    return HTTPError("https://api/x", code, "error", {}, io.BytesIO(body))
+    return FulcraAPIError(code, "error", body=body, url="https://api/x")
 
 
 def test_error_message_shows_the_servers_reason():
@@ -222,7 +221,7 @@ def test_error_message_shows_the_servers_reason():
         "HTTP 422: id must be a UUID"
     )
     # no body: just the status line, not repeated
-    assert error_message(_http_error(500, b"")) == "HTTP Error 500: error"
+    assert error_message(_http_error(500, b"")) == "HTTP 500: error"
     # not an HTTP error: its own message
     assert error_message(ValueError("bad value")) == "bad value"
 

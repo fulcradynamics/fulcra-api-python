@@ -1,11 +1,17 @@
 import json
-from urllib.error import HTTPError
 
 import click
 
 from fulcra_api.core import FulcraAPI
+from fulcra_api.exceptions import FulcraHTTPError
 
-from .utils import parse_iso_time, parse_json_object, pass_fulcra_api, requires_auth
+from .utils import (
+    error_message,
+    parse_iso_time,
+    parse_json_object,
+    pass_fulcra_api,
+    requires_auth,
+)
 
 
 @click.group(help="Data group management sub-commands")
@@ -31,9 +37,8 @@ def list_groups(fulcra_api: FulcraAPI, joined: bool):
     """
     try:
         results = fulcra_api.get_groups(subscribed_only=joined)
-    except HTTPError as exc:
-        error_body = exc.read().decode("utf-8")
-        raise click.ClickException(f"Failed to retrieve groups: {exc}\n{error_body}")
+    except FulcraHTTPError as exc:
+        raise click.ClickException(f"Failed to retrieve groups: {error_message(exc)}") from exc
 
     for grp in results:
         click.echo(json.dumps(grp))
@@ -51,9 +56,8 @@ def show(fulcra_api: FulcraAPI, group_id: str):
     """
     try:
         result = fulcra_api.get_group(group_id)
-    except HTTPError as exc:
-        error_body = exc.read().decode("utf-8")
-        raise click.ClickException(f"Failed to retrieve group: {exc}\n{error_body}")
+    except FulcraHTTPError as exc:
+        raise click.ClickException(f"Failed to retrieve group: {error_message(exc)}") from exc
 
     click.echo(json.dumps(result))
 
@@ -150,9 +154,8 @@ def create(
                     f"Invalid data type(s): {', '.join(invalid_types)}. "
                     f"Use 'fulcra catalog' to see valid data types."
                 )
-        except HTTPError as exc:
-            error_body = exc.read().decode("utf-8")
-            raise click.ClickException(f"Failed to fetch catalog: {exc}\n{error_body}")
+        except FulcraHTTPError as exc:
+            raise click.ClickException(f"Failed to fetch catalog: {error_message(exc)}") from exc
 
     parsed_start_time = (
         parse_iso_time(start_time, "start time") if start_time else None
@@ -176,9 +179,8 @@ def create(
             friendly_id=friendly_id,
         )
         click.echo(json.dumps(result))
-    except HTTPError as exc:
-        error_body = exc.read().decode("utf-8")
-        raise click.ClickException(f"Failed to create group: {exc}\n{error_body}")
+    except FulcraHTTPError as exc:
+        raise click.ClickException(f"Failed to create group: {error_message(exc)}") from exc
 
 
 @group.command("update", short_help="Update a group you own")
@@ -265,9 +267,8 @@ def update(
     try:
         result = fulcra_api.update_group(group_id=group_id, **kwargs)
         click.echo(json.dumps(result))
-    except HTTPError as exc:
-        error_body = exc.read().decode("utf-8")
-        raise click.ClickException(f"Failed to update group: {exc}\n{error_body}")
+    except FulcraHTTPError as exc:
+        raise click.ClickException(f"Failed to update group: {error_message(exc)}") from exc
 
 
 @group.command("delete", short_help="Delete a group you own")
@@ -283,9 +284,8 @@ def delete(fulcra_api: FulcraAPI, group_id: str):
     try:
         fulcra_api.delete_group(group_id)
         click.echo(f"Group {group_id} deleted successfully")
-    except HTTPError as exc:
-        error_body = exc.read().decode("utf-8")
-        raise click.ClickException(f"Failed to delete group: {exc}\n{error_body}")
+    except FulcraHTTPError as exc:
+        raise click.ClickException(f"Failed to delete group: {error_message(exc)}") from exc
 
 
 @group.command("join", short_help="Join a group")
@@ -304,9 +304,8 @@ def join(fulcra_api: FulcraAPI, group_id: str):
     try:
         result = fulcra_api.join_group(group_id)
         click.echo(json.dumps(result))
-    except HTTPError as exc:
-        error_body = exc.read().decode("utf-8")
-        raise click.ClickException(f"Failed to join group: {exc}\n{error_body}")
+    except FulcraHTTPError as exc:
+        raise click.ClickException(f"Failed to join group: {error_message(exc)}") from exc
 
 
 @group.command("leave", short_help="Leave a group")
@@ -322,9 +321,8 @@ def leave(fulcra_api: FulcraAPI, group_id: str):
     try:
         fulcra_api.leave_group(group_id)
         click.echo(f"Successfully left group {group_id}")
-    except HTTPError as exc:
-        error_body = exc.read().decode("utf-8")
-        raise click.ClickException(f"Failed to leave group: {exc}\n{error_body}")
+    except FulcraHTTPError as exc:
+        raise click.ClickException(f"Failed to leave group: {error_message(exc)}") from exc
 
 
 @group.command("participants", short_help="List participants of a group you own")
@@ -342,11 +340,8 @@ def participants(fulcra_api: FulcraAPI, group_id: str):
     """
     try:
         results = fulcra_api.get_group_participants(group_id)
-    except HTTPError as exc:
-        error_body = exc.read().decode("utf-8")
-        raise click.ClickException(
-            f"Failed to retrieve participants: {exc}\n{error_body}"
-        )
+    except FulcraHTTPError as exc:
+        raise click.ClickException(f"Failed to retrieve participants: {error_message(exc)}") from exc
 
     for participant_id in results:
         click.echo(participant_id)
@@ -367,9 +362,8 @@ def get_metadata(fulcra_api: FulcraAPI, group_id: str, participant_id: str):
     """
     try:
         result = fulcra_api.get_group_participant_metadata(group_id, participant_id)
-    except HTTPError as exc:
-        error_body = exc.read().decode("utf-8")
-        raise click.ClickException(f"Failed to retrieve metadata: {exc}\n{error_body}")
+    except FulcraHTTPError as exc:
+        raise click.ClickException(f"Failed to retrieve metadata: {error_message(exc)}") from exc
 
     click.echo(json.dumps(result))
 
@@ -406,9 +400,8 @@ def set_metadata(
             group_id, participant_id, parsed_metadata
         )
         click.echo(f"Metadata set for participant {participant_id}")
-    except HTTPError as exc:
-        error_body = exc.read().decode("utf-8")
-        raise click.ClickException(f"Failed to set metadata: {exc}\n{error_body}")
+    except FulcraHTTPError as exc:
+        raise click.ClickException(f"Failed to set metadata: {error_message(exc)}") from exc
 
 
 @group.command("update-metadata", short_help="Update values on a participant's metadata")
@@ -445,7 +438,6 @@ def update_metadata(
             group_id, participant_id, parsed_values
         )
         click.echo(f"Metadata updated for participant {participant_id}")
-    except HTTPError as exc:
-        error_body = exc.read().decode("utf-8")
-        raise click.ClickException(f"Failed to update metadata: {exc}\n{error_body}")
+    except FulcraHTTPError as exc:
+        raise click.ClickException(f"Failed to update metadata: {error_message(exc)}") from exc
 

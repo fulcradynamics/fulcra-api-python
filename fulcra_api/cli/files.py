@@ -2,13 +2,13 @@ import json
 import os
 import pathlib
 from datetime import datetime, timezone
-from urllib.error import HTTPError
 from uuid import UUID
 
 import click
 import puremagic
 
 from fulcra_api.core import FulcraAPI
+from fulcra_api.exceptions import FulcraAPIError, FulcraHTTPError
 
 from .utils import (
     error_message,
@@ -48,9 +48,8 @@ def file_list(fulcra_api: FulcraAPI, path: str, user_id: str | None):
 
     try:
         results = fulcra_api.list_files(path, fulcra_userid=user_id)
-    except HTTPError as exc:
-        error_body = exc.read().decode("utf-8")
-        raise click.ClickException(f"Failed to list files: {exc}\n{error_body}")
+    except FulcraHTTPError as exc:
+        raise click.ClickException(f"Failed to list files: {error_message(exc)}") from exc
 
     if results.get("folders") is not None:
         for d in results.get("folders", []):
@@ -96,9 +95,8 @@ def file_stat(fulcra_api: FulcraAPI, path: str, user_id: str | None):
             all_versions=all_versions,
             fulcra_userid=user_id,
         )
-    except HTTPError as exc:
-        error_body = exc.read().decode("utf-8")
-        raise click.ClickException(f"Failed to stat file: {exc}\n{error_body}")
+    except FulcraHTTPError as exc:
+        raise click.ClickException(f"Failed to stat file: {error_message(exc)}") from exc
     except Exception as exc:
         raise click.ClickException(error_message(exc))
 
@@ -151,9 +149,8 @@ def file_download(
     try:
         f = fulcra_api.resolve_filepath(remote_file, fulcra_userid=user_id)
         resp = fulcra_api.download_file(f[0].get("id"), fulcra_userid=user_id)
-    except HTTPError as exc:
-        error_body = exc.read().decode("utf-8")
-        raise click.ClickException(f"Failed to download file: {exc}\n{error_body}")
+    except FulcraHTTPError as exc:
+        raise click.ClickException(f"Failed to download file: {error_message(exc)}") from exc
     except Exception as exc:
         raise click.ClickException(error_message(exc))
 
@@ -220,9 +217,8 @@ def file_share(
             allowed_user_ids=sorted(user_ids),
             share_all_data=False,
         )
-    except HTTPError as exc:
-        error_body = exc.read().decode("utf-8")
-        raise click.ClickException(f"Failed to share file: {exc}\n{error_body}")
+    except FulcraHTTPError as exc:
+        raise click.ClickException(f"Failed to share file: {error_message(exc)}") from exc
 
     click.echo(json.dumps(result))
 
@@ -256,9 +252,8 @@ def file_upload(fulcra_api: FulcraAPI, local_file: click.File, remote_file: str)
     try:
         new_file = fulcra_api.upload_file(local_file, file_type, file_size, path)
         full_path = make_filepath(new_file["file"]["path"], new_file["file"]["name"])
-    except HTTPError as exc:
-        error_body = exc.read().decode("utf-8")
-        raise click.ClickException(f"Failed to upload file: {exc}\n{error_body}")
+    except FulcraHTTPError as exc:
+        raise click.ClickException(f"Failed to upload file: {error_message(exc)}") from exc
 
     click.echo(f"⬆️ {local_file.name} -> fulcra:{full_path}")
 
@@ -276,9 +271,8 @@ def file_delete(fulcra_api: FulcraAPI, path):
 
     try:
         f = fulcra_api.resolve_filepath(path)
-    except HTTPError as exc:
-        error_body = exc.read().decode("utf-8")
-        raise click.ClickException(f"Failed to delete file: {exc}\n{error_body}")
+    except FulcraHTTPError as exc:
+        raise click.ClickException(f"Failed to delete file: {error_message(exc)}") from exc
     except Exception as exc:
         raise click.ClickException(error_message(exc))
 
@@ -299,12 +293,12 @@ def file_restore(fulcra_api: FulcraAPI, version_id):
 
     try:
         file_version = fulcra_api.get_file_by_version(version_id)
-    except HTTPError as exc:
-        if exc.status == 404:
+    except FulcraHTTPError as exc:
+        if isinstance(exc, FulcraAPIError) and exc.status_code == 404:
             raise click.ClickException(f"File version {version_id} not found")
-        else:
-            error_body = exc.read().decode("utf-8")
-            raise click.ClickException(f"Failed to restore file: {exc}\n{error_body}")
+        raise click.ClickException(
+            f"Failed to restore file: {error_message(exc)}"
+        ) from exc
 
     full_file_name = make_filepath(file_version["path"], file_version["name"])
 

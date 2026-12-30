@@ -4,7 +4,6 @@ import pathlib
 import uuid
 from datetime import datetime, timezone
 from functools import partial, wraps
-from urllib.error import HTTPError
 
 import click
 import dateparser
@@ -12,41 +11,25 @@ import dateparser
 from fulcra_api.core import FulcraAPI
 from fulcra_api.credentials import FulcraCredentials
 from fulcra_api.credentials_store import CredentialsFile
+from fulcra_api.exceptions import FulcraAPIError, FulcraHTTPError
 
 
-def http_error_detail(exc: HTTPError) -> str:
+def http_error_detail(exc: FulcraAPIError) -> str:
     """
     The reason an API request failed: the response's `detail` when it's the
     usual FastAPI JSON error body, otherwise the raw body, otherwise the HTTP
     status line.
     """
-    try:
-        body = exc.read().decode("utf-8", errors="replace").strip()
-    except Exception:
-        body = ""
-    try:
-        detail = json.loads(body)["detail"]
-    except (ValueError, KeyError, TypeError):
-        return body or str(exc)
-    if isinstance(detail, list):
-        # request validation errors: one message per invalid field
-        return "; ".join(
-            item.get("msg", str(item)) if isinstance(item, dict) else str(item)
-            for item in detail
-        )
-    return str(detail)
+    return exc.detail
 
 
 def error_message(exc: Exception) -> str:
     """
-    A failed request's message for the user: for an HTTPError, its status and
-    the server's reason ("HTTP 422: id must be a UUID, got 'abc'"); for any
+    A failed request's message for the user: for a FulcraAPIError, its status
+    and the server's reason ("HTTP 422: id must be a UUID, got 'abc'"); for any
     other exception, its own message.
     """
-    if not isinstance(exc, HTTPError):
-        return str(exc)
-    detail = http_error_detail(exc)
-    return str(exc) if detail == str(exc) else f"HTTP {exc.code}: {detail}"
+    return str(exc)
 
 
 # Create a pass decorator for FulcraAPI to enable type hints in subcommands
@@ -216,7 +199,7 @@ def resolve_data_type(
             resolved = fulcra_api.resolve_data_type(
                 value, api_version=api_version, fulcra_userid=user_id
             )
-        except (ValueError, HTTPError) as exc:
+        except (ValueError, FulcraHTTPError) as exc:
             raise click.BadParameter(error_message(exc), ctx=ctx, param=param)
 
         # Write commands can only target recordable types, so read-only matches
@@ -486,8 +469,9 @@ def valid_share_types(fulcra_api: FulcraAPI, share_types: list[str]) -> list[str
                 f"Invalid share type(s): {', '.join(invalid_types)}. "
                 "Use 'fulcra catalog' to see valid data types."
             )
-    except HTTPError as exc:
-        error_body = exc.read().decode("utf-8")
-        raise click.ClickException(f"Failed to fetch catalog: {exc}\n{error_body}")
+    except FulcraHTTPError as exc:
+        raise click.ClickException(
+            f"Failed to fetch catalog: {error_message(exc)}"
+        ) from exc
 
     return share_types

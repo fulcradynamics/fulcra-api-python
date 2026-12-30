@@ -12,10 +12,10 @@ plain ``ValueError`` -- no front-end-specific error types.
 
 import json
 from datetime import datetime
-from urllib.error import HTTPError
 from uuid import UUID
 
 from fulcra_api.core import FulcraGroupParticipant
+from fulcra_api.exceptions import FulcraAPIError
 from fulcra_api.record_validation import is_unknown_fields_error, unknown_fields
 
 
@@ -224,7 +224,7 @@ def record(
             record or a non-v1 data type.
         RecordValidationError: A record doesn't match the schema.
         SchemaNotFoundError: The data type has no schema to validate against.
-        HTTPError: Any other API failure.
+        FulcraAPIError: Any other API failure.
     """
     if not records:
         raise ValueError("No records to record.")
@@ -290,8 +290,8 @@ def _validate(source, data_type: dict, records: list[dict]) -> list[str]:
         validation_errors = source.validate_records(
             data_type["id"], records, api_version=data_type["api_version"]
         )
-    except HTTPError as exc:
-        if exc.code == 404:
+    except FulcraAPIError as exc:
+        if exc.status_code == 404:
             raise SchemaNotFoundError(f"Schema not found for {data_type['id']}.")
         raise
 
