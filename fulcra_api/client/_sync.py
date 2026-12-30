@@ -1,53 +1,48 @@
 """The synchronous Fulcra API client."""
 
-import base64
 import datetime
 import io
 import json
 import secrets
-import urllib.parse
 import webbrowser
 from pathlib import PurePosixPath
-from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Tuple, Union
+from typing import Any, Dict, List, Optional, Tuple, TypeVar, Union
 
 import httpx
 import jsonschema
 
 from .. import record_validation
-from ..credentials import FulcraCredentials
 from ..exceptions import (
     FulcraAPIError,
     FulcraAuthError,
     FulcraRequestError,
-    FulcraTimeoutError,
 )
-from ..oidc import FulcraOIDCProvider
-from ..user_agent import build_user_agent
 from ._access import FulcraDataAccessMixin
+from ._base import FulcraAPIBase
 from ._common import (
     DEFAULT_TIMEOUT,
-    FULCRA_OIDC_AUDIENCE,
-    FULCRA_OIDC_CLIENT_ID,
-    FULCRA_OIDC_DOMAIN,
-    FULCRA_OIDC_SCOPE,
     HTML,
-    REFRESH_LEEWAY,
     UNSET,
-    UPLOAD_TIMEOUT,
     _boundary_timestamp,
-    _from_httpx_status_error,
     _validation_message,
     display,
     is_notebook,
 )
 from ._group_participant import FulcraGroupParticipant
+from ._transport import (
+    PreparedRequest,
+    Request,
+    Steps,
+    Upload,
+    check_response,
+    single,
+    transport_error,
+)
 
-if TYPE_CHECKING:
-
-    from ..credentials_store import CredentialsFile
+_T = TypeVar("_T")
 
 
-class FulcraAPI(FulcraDataAccessMixin):
+class FulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
     """
     The main class for making Fulcra API functions.
 
@@ -55,108 +50,55 @@ class FulcraAPI(FulcraDataAccessMixin):
     making calls, and loading data.
     """
 
-    fulcra_credentials: Optional[FulcraCredentials] = None
+    def _default_http_client(self) -> httpx.Client:
+        return httpx.Client(timeout=DEFAULT_TIMEOUT, follow_redirects=True)
 
-    # Product tokens appended to the User-Agent of every request, e.g.
-    # "my-tool/1.0". Subclasses can set this instead of passing
-    # `user_agent_extra`.
-    user_agent_extra: Optional[str] = None
-
-    def __init__(
-        self,
-        oidc_domain: Optional[str] = None,
-        oidc_client_id: Optional[str] = None,
-        oidc_scope: Optional[str] = None,
-        oidc_audience: Optional[str] = None,
-        access_token: Optional[str] = None,
-        access_token_expiration: Optional[datetime.datetime] = None,
-        refresh_token: Optional[str] = None,
-        credentials: Optional[FulcraCredentials] = None,
-        refresh_callback: Optional[Callable] = None,
-        credentials_store: Optional["CredentialsFile"] = None,
-        user_agent_extra: Optional[str] = None,
-        http_client: Optional[httpx.Client] = None,
-    ):
+    def _run(self, steps: Steps[_T]) -> _T:
         """
-        Initializes the FulcraAPI client.
+        Perform an API method's steps (see `Steps`) and return its result.
 
-        Params:
-            oidc_domain: Optional. The OIDC provider domain to use for authentication.
-                         Defaults to FULCRA_OIDC_DOMAIN.
-            oidc_client_id: Optional. The OIDC client ID to use.
-                            Defaults to FULCRA_OIDC_CLIENT_ID.
-            oidc_scope: Optional. The OAuth scopes to request.
-                        Defaults to FULCRA_OIDC_SCOPE.
-            oidc_audience: Optional. The OIDC audience for the token.
-                           Defaults to FULCRA_OIDC_AUDIENCE.
-            access_token: Optional. An existing access token to use. [Deprecated]
-            access_token_expiration: Optional. The expiration datetime for the
-                                     provided access_token. [Deprecated]
-            refresh_token: Optional. An existing refresh token to use. [Deprecated]
-            credentials: Optional. A FulcraCredentials object with credentials to use.
-            refresh_callback: Optional. A callback function for when the access token is successfully refreshed.
-            credentials_store: Optional. A `CredentialsFile` shared with other
-                processes. Refreshes happen under its lock and are saved to
-                it, and a token another process already refreshed is reused
-                instead of spending the refresh token again.
-            user_agent_extra: Optional. Product tokens to add after the
-                library's own in the User-Agent header of every request, so
-                Fulcra can tell your tool's traffic apart (e.g. "my-tool/1.0").
-                Printable ASCII only; don't put anything identifying the user
-                in it.
-            http_client: Optional. An `httpx.Client` to use for HTTP requests.
-                When omitted, a default `httpx.Client` is created.
+        Each failed request's error is thrown into the steps, which can handle
+        it or let it propagate.
         """
+        response: Optional[httpx.Response] = None
+        error: Optional[Exception] = None
+        while True:
+            try:
+                step = steps.throw(error) if error is not None else steps.send(response)
+            except StopIteration as done:
+                return done.value
+            response, error = None, None
+            try:
+                response = self._perform(step)
+            except Exception as exc:
+                error = exc
 
-        if user_agent_extra is not None:
-            self.user_agent_extra = user_agent_extra
-        # Raises ValueError for an invalid `user_agent_extra`.
-        self.user_agent = build_user_agent(self.user_agent_extra)
+    def _perform(self, step: Union[Request, Upload]) -> httpx.Response:
+        """Send one request, refreshing the token as needed, and check it."""
+        if isinstance(step, Upload):
+            response = self._send(self._prepare_upload(step))
+        else:
+            # Refresh our access token if it's expired or about to be
+            if step.authenticated:
+                self.refresh_if_expiring()
+            response = self._send(self._prepare(step))
+            if (
+                response.status_code == 401
+                and step.authenticated
+                and self._can_retry_unauthorized()
+            ):
+                # The server rejected a token we believed was valid (e.g. a
+                # wrong local clock): refresh it and try once more.
+                self.refresh_credentials()
+                response = self._send(self._prepare(step))
+        check_response(response)
+        return response
 
-        self.http_client = http_client or httpx.Client(
-            timeout=DEFAULT_TIMEOUT, follow_redirects=True
-        )
-
-        # New OIDC provider which should replace most of the oidc workflow functionality here
-        self.oidc = FulcraOIDCProvider(
-            domain=oidc_domain or FULCRA_OIDC_DOMAIN,
-            client_id=oidc_client_id or FULCRA_OIDC_CLIENT_ID,
-            scope=oidc_scope or FULCRA_OIDC_SCOPE,
-            audience=oidc_audience or FULCRA_OIDC_AUDIENCE,
-            user_agent=self.user_agent,
-            http_client=self.http_client,
-        )
-
-        self.fulcra_credentials = credentials
-
-        audience_url = urllib.parse.urlparse(self.oidc.audience)
-        self.fulcra_api_domain = audience_url.hostname
-        self.fulcra_api_is_http = False
-        if audience_url.scheme == "http":
-            if self.fulcra_api_domain in ["localhost", "127.0.0.1"]:
-                self.fulcra_api_is_http = True
-            else:
-                raise ValueError("HTTP audience scheme only allowed for localhost")
-        self.fulcra_api_port = audience_url.port
-
-        # Support for deprecated constructor credential params
-        if self.fulcra_credentials is None and (
-            access_token is not None
-            or access_token_expiration is not None
-            or refresh_token is not None
-        ):
-            kwargs = {}
-            if access_token:
-                kwargs["access_token"] = access_token
-            if access_token_expiration:
-                kwargs["access_token_expiration"] = access_token_expiration
-            if refresh_token:
-                kwargs["refresh_token"] = refresh_token
-
-            self.fulcra_credentials = FulcraCredentials(**kwargs)
-
-        self.refresh_callback = refresh_callback
-        self.credentials_store = credentials_store
+    def _send(self, prepared: PreparedRequest) -> httpx.Response:
+        try:
+            return self.http_client.request(**prepared.send_kwargs())
+        except httpx.RequestError as exc:
+            raise transport_error(exc, prepared.url, prepared.method) from exc
 
     def get_token(
         self, device_code: str
@@ -248,58 +190,6 @@ class FulcraAPI(FulcraDataAccessMixin):
         except Exception as exc:
             raise Exception("Authorization failed. Re-run these calls") from exc
 
-    def get_authorization_code_url(
-        self, redirect_uri: str, state: Optional[str] = None
-    ) -> str:
-        """
-        Generates the URL to redirect the user to for the Authorization Code Grant flow.
-
-        The calling application (e.g., a web service) should redirect the user
-        to this URL. After the user authenticates and authorizes the application,
-        Auth0 will redirect the user back to the specified `redirect_uri` with
-        an authorization `code` (and `state` if provided) in the query parameters.
-
-        Params:
-            redirect_uri: The URL where the user will be redirected after authorization.
-                          This must be registered in your Auth0 application settings.
-            state: An opaque value used to maintain state between the request and
-                   the callback. It's also used to prevent CSRF attacks.
-
-        Returns:
-            The authorization URL.
-        """
-        return self.oidc.make_authorization_code_url(redirect_uri, state)
-
-    def set_cached_access_token(self, token: str):
-        """Deprecated. Directly set access token on credentials."""
-        self.fulcra_credentials.access_token = token
-
-    def set_cached_access_token_expiration(self, expiration: datetime.datetime):
-        """Deprecated. Directly set access token expiration on credentials."""
-        self.fulcra_credentials.access_token_expiration = expiration
-
-    def set_cached_refresh_token(self, token: str):
-        """Deprecated. Directly set refresh token on credentials."""
-        self.fulcra_credentials.refresh_token = token
-
-    def get_cached_access_token(self) -> str | None:
-        """Deprecated. Return access token from current credentials."""
-        if self.fulcra_credentials:
-            return self.fulcra_credentials.access_token
-        return None
-
-    def get_cached_refresh_token(self) -> str | None:
-        """Deprecated. Return refresh token from current credentials"""
-        if self.fulcra_credentials:
-            return self.fulcra_credentials.refresh_token
-        return None
-
-    def get_cached_access_token_expiration(self) -> datetime.datetime | None:
-        """Deprecated. Return access token expiration from credentials"""
-        if self.fulcra_credentials:
-            return self.fulcra_credentials.access_token_expiration
-        return None
-
     def authorize_with_authorization_code(self, code: str, redirect_uri: str):
         """
         Exchanges an authorization code for an access token, refresh token,
@@ -369,29 +259,17 @@ class FulcraAPI(FulcraDataAccessMixin):
 
         held_token = self.fulcra_credentials.access_token
         with self.credentials_store.lock():
-            stored = self.credentials_store.load()
-            if stored is not None and stored.refresh_token is not None:
-                # The stored refresh token is the newest one: with rotation,
-                # the one this client was loaded with may already be spent.
-                self.fulcra_credentials = stored
-                if stored.access_token != held_token and not stored.is_expired(
-                    REFRESH_LEEWAY
-                ):
-                    return
+            if self._adopt_stored_credentials(
+                self.credentials_store.load(), held_token
+            ):
+                return
             self._exchange_refresh_token()
             self.credentials_store.save(self.fulcra_credentials)
 
     def _exchange_refresh_token(self):
-        new_creds = self.oidc.refresh_credentials(self.fulcra_credentials)
-
-        # Preserve old refresh token if the server didn't issue a new one
-        if new_creds.refresh_token is None:
-            new_creds.refresh_token = self.fulcra_credentials.refresh_token
-
-        self.fulcra_credentials = new_creds
-
-        if self.refresh_callback is not None:
-            self.refresh_callback(self.fulcra_credentials)
+        self._accept_refreshed_credentials(
+            self.oidc.refresh_credentials(self.fulcra_credentials)
+        )
 
     def refresh_if_expiring(self):
         """
@@ -400,14 +278,7 @@ class FulcraAPI(FulcraDataAccessMixin):
         A failed refresh is raised only if the token has actually expired;
         until then the current token is still worth sending.
         """
-        creds = self.fulcra_credentials
-        if creds is None or not creds.is_expired(REFRESH_LEEWAY):
-            return
-        if creds.refresh_token is None:
-            if creds.is_expired():
-                raise Exception(
-                    "No refresh token available to refresh the access token."
-                )
+        if not self._should_refresh_before_request():
             return
         try:
             self.refresh_credentials()
@@ -444,88 +315,17 @@ class FulcraAPI(FulcraDataAccessMixin):
             `return_http_response` is True.  Raises a `FulcraHTTPError` on failure.
         """
 
-        # Refresh our access token if it's expired or about to be
-        if authenticated:
-            self.refresh_if_expiring()
-
-        proto = "http" if self.fulcra_api_is_http else "https"
-        host = self.fulcra_api_domain
-        if self.fulcra_api_port:
-            host = f"{host}:{self.fulcra_api_port}"
-        path = url_path if url_path.startswith("/") else f"/{url_path}"
-        url = f"{proto}://{host}{path}"
-
-        if authenticated:
-            headers = {
-                "Authorization": f"Bearer {self.fulcra_credentials.access_token}"
-            }
-        else:
-            headers = {}
-        headers["User-Agent"] = self.user_agent
-
-        if data is not None:
-            headers["Content-Type"] = content_type
-
-            # Serialize data based on content type
-            if content_type == "application/x-jsonl":
-                # Convert to JSONL (newline-delimited JSON)
-                if isinstance(data, list):
-                    ds = "\n".join(json.dumps(record) for record in data).encode(
-                        "UTF-8"
-                    )
-                else:
-                    # Single dict as JSONL
-                    ds = json.dumps(data).encode("UTF-8")
-                # Add trailing newline for JSONL
-                ds += b"\n"
-            else:
-                # Standard JSON
-                ds = json.dumps(data).encode("UTF-8")
-        else:
-            ds = None
-
-        params = query if query else None
-        try:
-            response = self.http_client.request(
-                method,
-                url,
-                params=params,
-                content=ds,
-                headers=headers,
-                follow_redirects=True,
-            )
-            if (
-                response.status_code == 401
-                and authenticated
-                and self.fulcra_credentials is not None
-                and self.fulcra_credentials.refresh_token is not None
-            ):
-                # The server rejected a token we believed was valid (e.g. a
-                # wrong local clock): refresh it and try once more.
-                self.refresh_credentials()
-                headers["Authorization"] = (
-                    f"Bearer {self.fulcra_credentials.access_token}"
-                )
-                response = self.http_client.request(
-                    method,
-                    url,
-                    params=params,
-                    content=ds,
-                    headers=headers,
-                    follow_redirects=True,
-                )
-            response.raise_for_status()
-        except httpx.HTTPStatusError as exc:
-            raise _from_httpx_status_error(exc) from exc
-        except httpx.TimeoutException as exc:
-            raise FulcraTimeoutError(str(exc), url=url, method=method) from exc
-        except httpx.RequestError as exc:
-            raise FulcraRequestError(str(exc), url=url, method=method) from exc
-
+        request = Request(
+            url_path,
+            method=method,
+            query=query,
+            data=data,
+            content_type=content_type,
+            authenticated=authenticated,
+        )
         if return_http_response:
-            return response
-
-        return response.content
+            return self._run(single(request, lambda response: response))
+        return self._run(single(request))
 
     def fulcra_v1alpha1_api(
         self, data_class: str, data_type: str, params: Optional[dict] = None
@@ -583,96 +383,6 @@ class FulcraAPI(FulcraDataAccessMixin):
         if fulcra_userid:
             params["fulcra_userid"] = fulcra_userid
         return self.fulcra_api("/data/v1/records", query=params)
-
-    def _v0_data_path(self, operation: str, fulcra_userid: Optional[str] = None) -> str:
-        """
-        Build the request path for a v0 data operation on a user's data.
-
-        Defaults to the authenticated user when `fulcra_userid` is None.
-        """
-        if fulcra_userid is None:
-            fulcra_userid = self.get_fulcra_userid()
-        return f"/data/v0/{fulcra_userid}/{operation}"
-
-    @staticmethod
-    def _decode_jwt_claims(token: str) -> dict:
-        """
-        Decode and return the claims (payload) from a JWT without verifying it.
-
-        Args:
-            token: The JWT to decode.
-
-        Returns:
-            A dict containing all claims from the token's payload.
-        """
-        segs = token.split(".")
-        if len(segs) < 2:
-            raise Exception("Token is in an incorrect format.")
-        payload = segs[1] + "=="  # add extra padding to prevent b64decode from breaking
-        return json.loads(base64.urlsafe_b64decode(payload))
-
-    def get_token_claims(self) -> dict:
-        """
-        Decode and return all claims from the access token.
-
-        Returns:
-            A dict containing all JWT claims from the access token.
-        """
-        if (
-            self.fulcra_credentials is None
-            or self.fulcra_credentials.access_token is None
-        ):
-            raise Exception("Authorization must occur before retrieving token claims.")
-        return self._decode_jwt_claims(self.fulcra_credentials.access_token)
-
-    def get_id_token_claims(self) -> dict:
-        """
-        Decode and return all claims from the ID token.
-
-        Returns:
-            A dict containing all JWT claims from the ID token.
-        """
-        if self.fulcra_credentials is None or self.fulcra_credentials.id_token is None:
-            raise Exception(
-                "Authorization must occur before retrieving ID token claims."
-            )
-        return self._decode_jwt_claims(self.fulcra_credentials.id_token)
-
-    def get_authenticated_user_name(self) -> Optional[str]:
-        """
-        Retrieve the display name of the currently authorized user.
-
-        The name is read from the `name` claim of the ID token.
-
-        Returns:
-            The authenticated user's name, or None if the ID token has no name
-            claim.
-        """
-        claims = self.get_id_token_claims()
-        return claims.get("name")
-
-    def get_authenticated_user_email(self) -> Optional[str]:
-        """
-        Retrieve the email address of the currently authorized user.
-
-        The email is read from the `email` claim of the ID token.
-
-        Returns:
-            The authenticated user's email, or None if the ID token has no email
-            claim.
-        """
-        claims = self.get_id_token_claims()
-        return claims.get("email")
-
-    def get_fulcra_userid(self) -> str:
-        """
-        Retrieve the currently authorized Fulcra UserID.
-
-        Returns:
-            the Fulcra UserID of the currently-authorized user.
-        """
-        claims = self.get_token_claims()
-        return claims["fulcradynamics.com/userid"]
 
     def calendars(
         self,
@@ -2012,26 +1722,7 @@ class FulcraAPI(FulcraDataAccessMixin):
         r = json.loads(resp)
 
         # get our url back and upload data to it
-        upload_url = r["url"]
-
-        try:
-            upload_resp = self.http_client.post(
-                upload_url,
-                content=data,
-                headers={
-                    "Content-Length": str(file_size),
-                    "Content-Type": file_type,
-                    "User-Agent": self.user_agent,
-                },
-                timeout=UPLOAD_TIMEOUT,
-            )
-            upload_resp.raise_for_status()
-        except httpx.HTTPStatusError as exc:
-            raise _from_httpx_status_error(exc) from exc
-        except httpx.TimeoutException as exc:
-            raise FulcraTimeoutError(str(exc), url=upload_url, method="POST") from exc
-        except httpx.RequestError as exc:
-            raise FulcraRequestError(str(exc), url=upload_url, method="POST") from exc
+        self._run(single(Upload(r["url"], data, file_type, file_size)))
 
         return r
 

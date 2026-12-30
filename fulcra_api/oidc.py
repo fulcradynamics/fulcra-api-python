@@ -11,7 +11,7 @@ import httpx
 from .credentials import FulcraCredentials, jwt_expiration
 from .exceptions import (
     FulcraAPIError,
-    FulcraAuthError,
+    FulcraAuthError,  # noqa: F401 (re-exported to the CLI)
     FulcraAuthUnavailable,
     FulcraReauthRequired,
     FulcraRequestError,
@@ -53,31 +53,115 @@ class FulcraOIDCProvider:
         compare=False,
     )
 
-    def _post_form(self, url: str, payload: dict) -> dict:
+    # --- what to send and what the answers mean (no IO)
+
+    def form_request(self, url: str, payload: dict) -> dict:
+        """Keyword arguments for `httpx.Client.request` to POST a form to Auth0."""
+        return {
+            "method": "POST",
+            "url": url,
+            "data": payload,
+            "headers": {"User-Agent": self.user_agent},
+            "timeout": TOKEN_REQUEST_TIMEOUT,
+        }
+
+    @staticmethod
+    def form_response_body(response: httpx.Response) -> dict:
+        """The JSON body of an Auth0 response, raising a `FulcraAPIError` if it failed."""
         try:
-            response = self.http_client.post(
-                url,
-                data=payload,
-                headers={"User-Agent": self.user_agent},
-                timeout=TOKEN_REQUEST_TIMEOUT,
-            )
             response.raise_for_status()
-            if response.status_code != 200:
-                raise FulcraAPIError(
-                    status_code=response.status_code,
-                    reason=response.reason_phrase,
-                    body=response.content,
-                    headers=dict(response.headers),
-                    url=str(response.request.url),
-                    method=response.request.method,
-                )
-            return response.json()
         except httpx.HTTPStatusError as exc:
             raise _from_httpx_status_error(exc) from exc
+        if response.status_code != 200:
+            raise FulcraAPIError(
+                status_code=response.status_code,
+                reason=response.reason_phrase,
+                body=response.content,
+                headers=dict(response.headers),
+                url=str(response.request.url),
+                method=response.request.method,
+            )
+        return response.json()
+
+    def device_code_request(self) -> Tuple[str, dict]:
+        """The URL and form that request a device code."""
+        return (
+            f"https://{self.domain}/oauth/device/code",
+            {
+                "client_id": self.client_id,
+                "audience": self.audience,
+                "scope": self.scope,
+            },
+        )
+
+    @staticmethod
+    def parse_device_code(data: dict) -> Tuple[str, str, str, int, int]:
+        """(device code, verification URI, user code, expires in, interval)"""
+        return (
+            data["device_code"],
+            data["verification_uri_complete"],
+            data["user_code"],
+            data["expires_in"],
+            data["interval"],
+        )
+
+    def token_request(self, grant_type: str, payload: dict) -> Tuple[str, dict]:
+        """The URL and form that request a token."""
+        return (
+            f"https://{self.domain}/oauth/token",
+            {
+                "client_id": self.client_id,
+                "grant_type": grant_type,
+            }
+            | payload,
+        )
+
+    @staticmethod
+    def credentials_from_token_response(body: dict) -> FulcraCredentials:
+        """Credentials from a successful /oauth/token response."""
+        if "access_token" not in body:
+            raise Exception("Got invalid response when requesting token")
+
+        access_token = body["access_token"]
+        expires_in = jwt_expiration(access_token) or datetime.datetime.now(
+            datetime.timezone.utc
+        ) + datetime.timedelta(seconds=float(body["expires_in"]))
+
+        refresh_token = body.get("refresh_token")
+        id_token = body.get("id_token")
+
+        return FulcraCredentials(
+            access_token=access_token,
+            access_token_expiration=expires_in,
+            refresh_token=refresh_token,
+            id_token=id_token,
+        )
+
+    def refresh_payload(self, credentials: FulcraCredentials) -> dict:
+        """The form fields, beyond the grant type, that refresh `credentials`."""
+        if credentials.refresh_token is None:
+            raise Exception("No refresh token available to refresh credentials with")
+        return {"refresh_token": credentials.refresh_token, "scope": self.scope}
+
+    @staticmethod
+    def refresh_failure_is_permanent(exc: Exception) -> bool:
+        """Whether a failed refresh means logging in again, rather than retrying."""
+        return (
+            isinstance(exc, FulcraAPIError)
+            and 400 <= exc.status_code < 500
+            and exc.status_code not in (408, 429)
+        )
+
+    # --- IO
+
+    def _post_form(self, url: str, payload: dict) -> dict:
+        try:
+            response = self.http_client.request(**self.form_request(url, payload))
         except httpx.TimeoutException as exc:
             raise FulcraTimeoutError(str(exc), url=url, method="POST") from exc
         except httpx.RequestError as exc:
             raise FulcraRequestError(str(exc), url=url, method="POST") from exc
+        return self.form_response_body(response)
 
     def authorize_via_device_flow(
         self,
@@ -120,7 +204,10 @@ class FulcraOIDCProvider:
                 except ValueError:
                     body = {}
 
-                if e.status_code == 403 and body.get("error") == "authorization_pending":
+                if (
+                    e.status_code == 403
+                    and body.get("error") == "authorization_pending"
+                ):
                     if datetime.datetime.now() > end_at:
                         raise Exception("Polling timeout")
 
@@ -178,51 +265,13 @@ class FulcraOIDCProvider:
     def get_device_code(self) -> Tuple[str, str, str, int, int]:
         """requests a device code and complete verification URI from auth0"""
 
-        data = self._post_form(
-            f"https://{self.domain}/oauth/device/code",
-            {
-                "client_id": self.client_id,
-                "audience": self.audience,
-                "scope": self.scope,
-            },
-        )
-
-        return (
-            data["device_code"],
-            data["verification_uri_complete"],
-            data["user_code"],
-            data["expires_in"],
-            data["interval"],
-        )
+        return self.parse_device_code(self._post_form(*self.device_code_request()))
 
     def get_token(self, grant_type: str, payload: dict) -> FulcraCredentials:
         """fetch a token from /oauth/token and return credentials"""
 
-        body = self._post_form(
-            f"https://{self.domain}/oauth/token",
-            {
-                "client_id": self.client_id,
-                "grant_type": grant_type,
-            }
-            | payload,
-        )
-
-        if "access_token" not in body:
-            raise Exception("Got invalid response when requesting token")
-
-        access_token = body["access_token"]
-        expires_in = jwt_expiration(access_token) or datetime.datetime.now(
-            datetime.timezone.utc
-        ) + datetime.timedelta(seconds=float(body["expires_in"]))
-
-        refresh_token = body.get("refresh_token")
-        id_token = body.get("id_token")
-
-        return FulcraCredentials(
-            access_token=access_token,
-            access_token_expiration=expires_in,
-            refresh_token=refresh_token,
-            id_token=id_token,
+        return self.credentials_from_token_response(
+            self._post_form(*self.token_request(grant_type, payload))
         )
 
     def refresh_credentials(self, credentials: FulcraCredentials) -> FulcraCredentials:
@@ -235,22 +284,18 @@ class FulcraOIDCProvider:
             FulcraAuthUnavailable: Auth0 couldn't be reached or kept failing.
         """
 
-        if credentials.refresh_token is None:
-            raise Exception("No refresh token available to refresh credentials with")
-
-        payload = {"refresh_token": credentials.refresh_token, "scope": self.scope}
+        payload = self.refresh_payload(credentials)
 
         delay = REFRESH_RETRY_DELAY
         for attempt in range(REFRESH_ATTEMPTS):
             try:
                 return self.get_token("refresh_token", payload)
-            except FulcraAPIError as exc:
-                if 400 <= exc.status_code < 500 and exc.status_code not in (408, 429):
+            except Exception as exc:
+                # FulcraRequestError, timeouts, and malformed responses are
+                # worth retrying; Auth0 rejecting the refresh token isn't.
+                if self.refresh_failure_is_permanent(exc):
                     raise FulcraReauthRequired(_token_error(exc)) from exc
                 error: Exception = exc
-            except Exception as exc:
-                # FulcraRequestError, timeouts, and malformed responses
-                error = exc
             if attempt + 1 < REFRESH_ATTEMPTS:
                 time.sleep(delay)
                 delay *= 2
