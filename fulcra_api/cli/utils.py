@@ -287,6 +287,23 @@ def reject_blank(ctx: click.Context, param: click.Parameter, value):
     return value
 
 
+def is_uuid(value: str) -> bool:
+    """Whether `value` is a UUID, which every Fulcra user id is and no handle is."""
+    try:
+        uuid.UUID(value)
+    except ValueError:
+        return False
+    return True
+
+
+def clean_handle(value: str) -> str:
+    """
+    A handle to look up, from how someone might write it ("@Alice"). The server
+    matches exactly, and no handle contains capitals or an "@".
+    """
+    return value.strip().removeprefix("@").lower()
+
+
 def valid_user_id(ctx: click.Context, param: click.Parameter, value):
     """
     Callback for --user-id options: refuses a blank value (see reject_blank) or

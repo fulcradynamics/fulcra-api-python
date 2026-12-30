@@ -31,6 +31,7 @@ from .connection import connection
 from .data_types import data_type
 from .files import file
 from .groups import group
+from .profile import profile
 from .record import delete_records, record
 from .share import share
 from .tags import tag
@@ -128,6 +129,7 @@ cli.add_command(connection)
 cli.add_command(file)
 cli.add_command(share)
 cli.add_command(group)
+cli.add_command(profile)
 cli.add_command(webhook)
 cli.add_command(record)
 cli.add_command(delete_records)
