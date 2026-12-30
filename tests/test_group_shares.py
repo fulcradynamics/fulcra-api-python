@@ -178,14 +178,7 @@ def test_update_datashare_serializes_a_time_bound():
 
 def test_list_shared_data_types_request():
     client = offline_client()
-    captured: dict = {}
-
-    def fake_fulcra_api(url_path, method="GET", query=None, **kwargs):
-        captured["path"] = url_path
-        captured["query"] = query
-        return b"{}"
-
-    client.fulcra_api = fake_fulcra_api
+    captured = capture_request(client)
 
     client.list_shared_data_types(USER_ID, "2026-08-01T00:00:00Z", "2026-08-08T00:00:00Z")
     assert captured["path"] == f"/user/v1/shared/{USER_ID}/data_types"

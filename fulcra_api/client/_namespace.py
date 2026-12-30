@@ -22,6 +22,10 @@ To reuse another operation's steps inside one, call them through the class:
 A namespace is declared once, on `FulcraAPIBase`, as a plain ``property``
 returning ``Records[Self]`` (with `functools.cached_property`, pyright
 loses the type).
+
+An operation can also be a method of the client itself, for what belongs to
+no namespace (``client.data_updates``): declared on `FulcraAPIBase`, its
+steps get the client as ``self``.
 """
 
 from __future__ import annotations
@@ -66,9 +70,9 @@ class Namespace(Generic[AnyC]):
 
 
 class operation(Generic[_P, _T]):
-    """A namespace's method, written once as `Steps`, that runs on the
-    namespace's client: blocking on `FulcraAPI` (or a group participant),
-    a coroutine on `AsyncFulcraAPI`."""
+    """A method of a namespace (or of the client), written once as `Steps`,
+    that runs on the client: blocking on `FulcraAPI` (or a group
+    participant), a coroutine on `AsyncFulcraAPI`."""
 
     def __init__(self, steps: Callable[Concatenate[Any, _P], Steps[_T]]):
         self.steps = steps
@@ -88,14 +92,21 @@ class operation(Generic[_P, _T]):
     def __get__(
         self, obj: Namespace[AsyncFulcraAPI], owner: type
     ) -> Callable[_P, Coroutine[Any, Any, _T]]: ...
+    @overload
+    def __get__(self, obj: FulcraAPI, owner: type) -> Callable[_P, _T]: ...
+    @overload
+    def __get__(
+        self, obj: AsyncFulcraAPI, owner: type
+    ) -> Callable[_P, Coroutine[Any, Any, _T]]: ...
     def __get__(self, obj: Any, owner: Any = None) -> Any:
         if obj is None:
             return self
         steps = self.steps
+        client = obj._client if isinstance(obj, Namespace) else obj
 
         @functools.wraps(steps)
         def run(*args: Any, **kwargs: Any) -> Any:
-            return obj._client._run(steps(obj, *args, **kwargs))
+            return client._run(steps(obj, *args, **kwargs))
 
         # What help() shows: the parameters after self.
         signature = inspect.signature(steps)
