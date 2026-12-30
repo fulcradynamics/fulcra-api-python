@@ -19,6 +19,7 @@ import httpx
 from ..credentials import FulcraCredentials
 from ..oidc import FulcraOIDCProvider
 from ..user_agent import build_user_agent
+from ._catalog import Catalog
 from ._common import (
     FULCRA_OIDC_AUDIENCE,
     FULCRA_OIDC_CLIENT_ID,
@@ -28,7 +29,10 @@ from ._common import (
     UPLOAD_TIMEOUT,
 )
 from ._records import Records
+from ._tags import Tags
 from ._transport import PreparedRequest, Request, Steps, Upload, encode_body
+from ._user import User
+from ._webhooks import Webhooks
 
 if TYPE_CHECKING:
     from ..credentials_store import CredentialsFile
@@ -305,6 +309,26 @@ class FulcraAPIBase(abc.ABC):
     def records(self) -> Records[Self]:
         """Fetching, validating and recording records."""
         return Records(self)
+
+    @property
+    def catalog(self) -> Catalog[Self]:
+        """The data types the user can query or record, and their schemas."""
+        return Catalog(self)
+
+    @property
+    def tags(self) -> Tags[Self]:
+        """The user's tags. Calling it lists them: ``client.tags()``."""
+        return Tags(self)
+
+    @property
+    def user(self) -> User[Self]:
+        """The authenticated user's information and preferences."""
+        return User(self)
+
+    @property
+    def webhooks(self) -> Webhooks[Self]:
+        """The user's webhook subscriptions."""
+        return Webhooks(self)
 
     # --- whose data a query reads
 

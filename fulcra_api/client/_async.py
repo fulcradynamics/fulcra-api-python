@@ -33,10 +33,11 @@ class AsyncFulcraAPI(FulcraAPIBase):
     >>> async with AsyncFulcraAPI(credentials=creds) as fulcra:
     ...     info = await fulcra.fulcra_api("/user/v1alpha1/info")
 
-    For now it offers the low-level `fulcra_api` and what needs no IO
-    (`get_fulcra_userid`, token claims, ...); the API methods join it as they
-    are rewritten so that both clients share them. Logging in isn't available
-    yet: authorize with `FulcraAPI`, then pass its `fulcra_credentials` (or a
+    It offers the low-level `fulcra_api`, what needs no IO
+    (`get_fulcra_userid`, token claims, ...), and the namespaces both clients
+    share: `records`, `catalog`, `tags`, `user` and `webhooks` so far, with the
+    rest joining as they are rewritten. Logging in isn't available yet:
+    authorize with `FulcraAPI`, then pass its `fulcra_credentials` (or a
     `credentials_store`) here.
 
     Concurrent requests that find the access token expiring share a single

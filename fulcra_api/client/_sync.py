@@ -3,7 +3,6 @@
 import datetime
 import io
 import json
-import secrets
 import webbrowser
 from pathlib import PurePosixPath
 from typing import Any, Dict, List, Optional, Tuple, TypeVar, Union
@@ -16,7 +15,6 @@ from ..exceptions import (
     FulcraAuthError,
     FulcraRequestError,
 )
-from . import _catalog, _tags
 from ._access import FulcraDataAccessMixin
 from ._base import FulcraAPIBase
 from ._common import (
@@ -515,8 +513,7 @@ class FulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
                 >>> metrics[1]
                 {'name': 'ActiveCaloriesBurned', 'description': 'A cumulative measure of the amount of active energy the user has burned.', 'unit': 'cal', 'is_time_series': True, 'metric_kind': 'cumulative', 'value_column': 'active_calories_burned'}
         """
-        resp = self.fulcra_api("/data/v0/metrics_catalog")
-        return json.loads(resp)
+        return self.catalog.metrics()
 
     def v1_catalog(
         self,
@@ -524,16 +521,9 @@ class FulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
         category: str | None = None,
         fulcra_userid: str | None = None,
     ) -> List[Dict]:
-        params = {}
-        if data_type:
-            params["data_type"] = data_type
-        if category:
-            params["category"] = category
-        if fulcra_userid:
-            params["fulcra_userid"] = fulcra_userid
-
-        resp = self.fulcra_api("/data/v1/catalog", query=params)
-        return json.loads(resp)
+        return self.catalog.list(
+            data_type=data_type, category=category, fulcra_userid=fulcra_userid
+        )
 
     def v1_catalog_data_type(
         self,
@@ -558,13 +548,7 @@ class FulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
             catalog = client.v1_catalog_data_type("NumericAnnotation", "v1alpha1")
             schema = catalog.get("record_spec", {}).get("schema")
         """
-        params = {}
-        if fulcra_userid is not None:
-            params["fulcra_userid"] = fulcra_userid
-
-        uri = f"/data/v1/catalog/{data_type}/{api_version}"
-        resp = self.fulcra_api(uri, query=params)
-        return json.loads(resp)
+        return self.catalog.get(data_type, api_version, fulcra_userid)
 
     def v1_catalog_schema(
         self, data_type: str, api_version: str, fulcra_userid: str | None = None
@@ -589,7 +573,7 @@ class FulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
             schema = client.v1_catalog_schema("NumericAnnotation", "v1alpha1")
             required_fields = schema.get("required", [])
         """
-        return self._run(_catalog.schema(self, data_type, api_version, fulcra_userid))
+        return self.catalog.schema(data_type, api_version, fulcra_userid)
 
     def resolve_data_type(
         self,
@@ -615,57 +599,7 @@ class FulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
         Raises:
             ValueError: If no data types are found or they span multiple users.
         """
-
-        error_info = [f"for data type {data_type}"]
-        if api_version is not None:
-            error_info.append(f"with API version {api_version}")
-        if fulcra_userid is not None:
-            error_info.append(f"with user ID {fulcra_userid}")
-
-        try:
-            # Efficiently fetch a specific data type if specified
-            if api_version is not None and fulcra_userid is not None:
-                dt = self.v1_catalog_data_type(
-                    data_type=data_type,
-                    api_version=api_version,
-                    fulcra_userid=fulcra_userid,
-                )
-                return [dt]
-            else:
-                data_types = self.v1_catalog(
-                    data_type=data_type, fulcra_userid=fulcra_userid
-                )
-        except FulcraAPIError as exc:
-            if exc.status_code == 404:
-                raise ValueError(f"Type not found {' '.join(error_info)}")
-            else:
-                raise
-
-        if api_version is not None:
-            data_types = [dt for dt in data_types if dt["api_version"] == api_version]
-
-        # Default to the authenticated user ID if None is specified
-        user_ids = {dt["fulcra_userid"] for dt in data_types}
-        if fulcra_userid is None and len(user_ids) > 1:
-            authenticated_user_id = self.get_fulcra_userid()
-            if authenticated_user_id in user_ids:
-                data_types = [
-                    dt
-                    for dt in data_types
-                    if dt["fulcra_userid"] == authenticated_user_id
-                ]
-                user_ids = {authenticated_user_id}
-
-        if len(data_types) == 0:
-            raise ValueError(f"Type not found {' '.join(error_info)}")
-
-        if len(user_ids) > 1:
-            raise ValueError(
-                f"Multiple user IDs found {' '.join(error_info)} "
-                f"({', '.join(sorted(user_ids))})"
-            )
-
-        return data_types
+        return self.catalog.resolve(data_type, api_version, fulcra_userid)
 
     def create_datashare(
         self,
@@ -1164,12 +1098,10 @@ class FulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
                 >>> user_info
                 {'userid': 'a24a9667-c2c6-4bbf-9a0f-4Bej0afcb521', 'created': '2024-08-20T19:51:09.123456Z', 'preferences': {'timezone': 'America/Los_Angeles'}}
         """
-        resp = self.fulcra_api("/user/v1alpha1/info")
-        return json.loads(resp)
+        return self.user.info()
 
     def update_user_preferences(self, prefs: Dict):
-        resp = self.fulcra_api("user/v1alpha1/preferences", method="POST", data=prefs)
-        return json.loads(resp)
+        return self.user.update_preferences(prefs)
 
     def annotations_catalog(
         self,
@@ -1193,25 +1125,7 @@ class FulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
             >>> annotations[3]
                         {'name': 'Energy Level', 'description': 'How much energy do I have right now?', 'annotation_type': 'scale', 'measurement_spec': {'value_type': 'integer', 'metric_kind': 'discrete', 'measurement_type': 'scale', 'unit': None, 'scale': {'min_allowed': 1, 'max_allowed': 5, 'value': 3}}, 'spec': {'default_note': None, 'scale': {'label_mapping': {'mapping_type': 'string', 'string': {'mapping': {'1': 'Very Low', '2': 'Low', '3': 'Medium', '4': 'High', '5': 'Very High'}}}, 'scale_mapping': {'mapping_type': 'emoji', 'color': {'mapping': {'1': '#ff3b30', '2': '#ff9e96', '3': '#8a8a8f', '4': '#99e3ab', '5': '#33c759'}}, 'string': {'mapping': {'1': 'annotation-emoji-1', '2': 'annotation-emoji-2', '3': 'annotation-emoji-3', '4': 'annotation-emoji-4', '5': 'annotation-emoji-5'}}}}}, 'tags': ['cb8e9254-1446-4055-9e3c-4d76335d1be5'], 'fulcra_userid': '315c1b32-5399-40e1-b808-2346da7bf32e', 'id': 'a6b01642-2298-4a49-af6f-0e7edf1cb3cb', 'created_at': '2025-05-22T20:40:51.191044Z', 'updated_at': '2025-05-22T20:40:51.191044Z', 'deleted_at': '2025-05-24T21:52:29.985758Z'}
         """
-        params = {}
-
-        if fulcra_userid is not None:
-            params["fulcra_userid"] = fulcra_userid
-
-        resp = self.fulcra_api("/user/v1alpha1/annotation", query=params)
-        return json.loads(resp)
-
-    def tags(self) -> list[dict[str, str]]:
-        """
-        Retrieves user defined tags.
-
-        Requires a valid access token.
-
-        Returns:
-            A list of user tags; each is represented by a dict.
-
-        """
-        return self._run(_tags.list_tags(self))
+        return self.catalog.annotations(fulcra_userid)
 
     def get_tag_by_name(self, name: str) -> dict[str, str]:
         """
@@ -1223,9 +1137,7 @@ class FulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
             A user-defined tag represented by a dict.
 
         """
-
-        resp = self.fulcra_api(f"/user/v1alpha1/tag/name/{name}")
-        return json.loads(resp)
+        return self.tags.get_by_name(name)
 
     def get_tag_by_id(self, tag_id: str) -> dict[str, str]:
         """
@@ -1237,9 +1149,7 @@ class FulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
             A user-defined tag represented by a dict.
 
         """
-
-        resp = self.fulcra_api(f"/user/v1alpha1/tag/id/{tag_id}")
-        return json.loads(resp)
+        return self.tags.get_by_id(tag_id)
 
     def create_tag(self, tag_name: str) -> dict[str, str]:
         """
@@ -1251,7 +1161,7 @@ class FulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
             The created tag; represented by a dict.
 
         """
-        return self._run(_tags.create_tag(self, tag_name))
+        return self.tags.create(tag_name)
 
     def create_tags(self, tag_names: list[str]) -> list[dict[str, str]]:
         """
@@ -1265,7 +1175,7 @@ class FulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
             The created tag; represented by a dict.
 
         """
-        return self._run(_tags.create_tags(self, tag_names))
+        return self.tags.create_many(tag_names)
 
     def delete_tag(self, tag_id: str):
         """
@@ -1273,8 +1183,7 @@ class FulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
 
         Requires a valid access token.
         """
-
-        self.fulcra_api(f"user/v1alpha1/tag/id/{tag_id}", method="DELETE")
+        self.tags.delete(tag_id)
 
     def create_annotation(
         self,
@@ -1373,11 +1282,11 @@ class FulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
 
     def get_webhooks(self) -> list[dict]:
         """List the authenticated user's webhook subscriptions (without secrets)."""
-        return json.loads(self.fulcra_api("/input/v1/webhook"))
+        return self.webhooks.list()
 
     def get_webhook_events(self) -> list[dict]:
         """List subscribable events and JSON Schemas for their filter arguments."""
-        return json.loads(self.fulcra_api("/input/v1/webhook/events"))
+        return self.webhooks.events()
 
     def create_webhook(self, body: dict) -> dict:
         """Create or refresh a subscription, returning its effective signing secret.
@@ -1387,14 +1296,7 @@ class FulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
         Creating the same URL/event/arguments refreshes the subscription and
         replaces its secret. Save the result: subsequent reads omit the secret.
         """
-        body = dict(body)
-        if "secret" not in body:
-            body["secret"] = secrets.token_urlsafe(32)
-        self._validate_webhook_secret(body["secret"])
-        result = json.loads(
-            self.fulcra_api("/input/v1/webhook", method="POST", data=body)
-        )
-        return {**result, "secret": body["secret"]}
+        return self.webhooks.create(body)
 
     def update_webhook(self, webhook_id: str, body: dict) -> dict:
         """Update secret, delivery_format, or expires_at; omitted fields stay unchanged.
@@ -1402,13 +1304,7 @@ class FulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
         An explicit expires_at=None removes expiry. The returned subscription
         does not include the secret.
         """
-        if "secret" in body:
-            self._validate_webhook_secret(body["secret"])
-        return json.loads(
-            self.fulcra_api(
-                f"/input/v1/webhook/{webhook_id}", method="PATCH", data=body
-            )
-        )
+        return self.webhooks.update(webhook_id, body)
 
     def rotate_webhook_secret(self, webhook_id: str) -> dict:
         """Generate and set a signing secret, returning it with the subscription.
@@ -1416,18 +1312,11 @@ class FulcraAPI(FulcraAPIBase, FulcraDataAccessMixin):
         Update the receiving endpoint to use the returned secret for signature
         verification. All other subscription fields are left unchanged.
         """
-        secret = secrets.token_urlsafe(32)
-        result = self.update_webhook(webhook_id, {"secret": secret})
-        return {**result, "secret": secret}
+        return self.webhooks.rotate_secret(webhook_id)
 
     def delete_webhook(self, webhook_id: str) -> None:
         """Permanently delete a webhook subscription."""
-        self.fulcra_api(f"/input/v1/webhook/{webhook_id}", method="DELETE")
-
-    @staticmethod
-    def _validate_webhook_secret(secret: str) -> None:
-        if not isinstance(secret, str) or not 24 <= len(secret) <= 256:
-            raise ValueError("Webhook secret must be between 24 and 256 characters")
+        self.webhooks.delete(webhook_id)
 
     def create_data_type(self, base_type: str, body: dict) -> dict:
         """

@@ -6,7 +6,6 @@ from click.testing import CliRunner
 
 from fulcra_api.cli import cli
 from fulcra_api.cli.webhooks import webhook
-from fulcra_api.exceptions import FulcraAPIError
 
 from .conftest import capture_request, offline_client
 
@@ -290,17 +289,12 @@ def test_cli_delete():
     ],
 )
 def test_cli_api_errors(args):
-    client = offline_client()
+    def fail(request):
+        return httpx.Response(403, json={"detail": "Access denied"})
 
-    def fail(*args, **kwargs):
-        raise FulcraAPIError(
-            403,
-            "Forbidden",
-            body=b'{"detail":"Access denied"}',
-            url="https://api.example.com",
-        )
-
-    client.fulcra_api = fail
+    client = offline_client(
+        http_client=httpx.Client(transport=httpx.MockTransport(fail))
+    )
     result = CliRunner().invoke(webhook, args, obj=client)
     assert result.exit_code == 1
     assert "HTTP 403: Access denied" in result.output
@@ -324,19 +318,15 @@ def test_cli_rotate_secret():
 
 
 def test_cli_rotation_failure_does_not_print_generated_secret():
-    client = offline_client()
     attempted = {}
 
-    def fail(path, method="GET", data=None):
-        attempted.update(data)
-        raise FulcraAPIError(
-            500,
-            "Server Error",
-            body=b'{"detail":"Update failed"}',
-            url="https://api.example.com",
-        )
+    def fail(request):
+        attempted.update(json.loads(request.content))
+        return httpx.Response(500, json={"detail": "Update failed"})
 
-    client.fulcra_api = fail
+    client = offline_client(
+        http_client=httpx.Client(transport=httpx.MockTransport(fail))
+    )
     result = CliRunner().invoke(webhook, ["rotate-secret", "subscription"], obj=client)
     assert result.exit_code == 1
     assert "HTTP 500: Update failed" in result.output
