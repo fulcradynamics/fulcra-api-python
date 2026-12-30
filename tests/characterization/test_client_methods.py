@@ -978,6 +978,17 @@ BOTH_CLIENT_CASES = [
             FulcraCredentials(access_token=make_jwt({"exp": 1000})),
         ),
     ),
+    # --- user profiles
+    Case(
+        "update_profile_set_handle",
+        lambda api: api.user.update_profile(handle="alice"),
+        [("POST", "/user/v1/profile", {"fulcra_userid": USER_ID, "handle": "alice"})],
+    ),
+    Case(
+        "update_profile_clear_handle",
+        lambda api: api.user.update_profile(handle=None),
+        [("POST", "/user/v1/profile", {"fulcra_userid": USER_ID, "handle": None})],
+    ),
 ]
 
 
