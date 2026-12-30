@@ -8,7 +8,7 @@ from typing import Any, Callable
 import httpx
 import pytest
 
-from fulcra_api.client import AsyncFulcraAPI, FulcraAPI
+from fulcra_api.client import AsyncFulcraAPI, FileDownload, FulcraAPI
 from fulcra_api.credentials import FulcraCredentials
 
 from .harness import (
@@ -129,7 +129,7 @@ def run_case(make_api, golden, monkeypatch):
             result = case.call(api)
             if kind == "async":
                 assert inspect.isawaitable(result), "async client returned a value"
-                result = asyncio.run(result)
+                result = asyncio.run(_settled(result))
             outcome["result"] = describe_value(result)
         except Exception as exc:  # recorded, not raised: it's the behavior
             outcome["raises"] = describe_exception(exc)
@@ -141,3 +141,12 @@ def run_case(make_api, golden, monkeypatch):
         golden.check(case.name, outcome)
 
     return run
+
+
+async def _settled(awaitable):
+    """Await an async client's result, and receive any file it's
+    downloading while the event loop runs, for `describe_value`."""
+    result = await awaitable
+    if isinstance(result, FileDownload):
+        await result.response.aread()
+    return result

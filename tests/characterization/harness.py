@@ -22,6 +22,8 @@ from typing import Any, Callable
 
 import httpx
 
+from fulcra_api.client import FileDownload
+
 GOLDEN_DIR = Path(__file__).parent / "golden"
 
 USER_ID = "11111111-1111-4111-8111-111111111111"
@@ -178,6 +180,13 @@ def describe_value(value):
         return value
     if isinstance(value, httpx.Response):
         return {"http_response": {"status": value.status_code, "content": value.text}}
+    if isinstance(value, FileDownload):
+        # Described like the response it reads, which it used to be
+        with value:
+            content = value.read().decode()
+        return {
+            "http_response": {"status": value.response.status_code, "content": content}
+        }
     if type(value).__name__ == "DataFrame":
         frame = value.reset_index() if value.index.name else value
         return {

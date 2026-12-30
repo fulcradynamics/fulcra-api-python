@@ -1133,6 +1133,49 @@ NAMESPACE_CASES = [
         "list_shared_data_types",
         lambda api: api.shares.shared_data_types(OTHER_USER_ID, START, END),
     ),
+    # files
+    through(
+        "list_files",
+        lambda api: api.files.list(
+            "/team", state="archived", fulcra_userid=OTHER_USER_ID, base_name="a.md"
+        ),
+    ),
+    through("list_files_defaults", lambda api: api.files.list()),
+    through(
+        "get_file_by_version",
+        lambda api: api.files.get_version("v1", fulcra_userid=OTHER_USER_ID),
+    ),
+    through("resolve_filepath", lambda api: api.files.resolve("/team/a.md")),
+    through("resolve_filepath_missing", lambda api: api.files.resolve("/team/a.md")),
+    through(
+        "resolve_filepath_all_versions",
+        lambda api: api.files.resolve(
+            "/team/a.md",
+            all_versions=True,
+            include_deleted=True,
+            fulcra_userid=OTHER_USER_ID,
+        ),
+    ),
+    through(
+        "resolve_filepath_all_versions_latest_deleted",
+        lambda api: api.files.resolve("/team/a.md", all_versions=True),
+    ),
+    through(
+        "upload_file",
+        lambda api: api.files.upload(
+            io.BytesIO(b"hi\x00\nbinary"), "text/markdown", 10, "/team/role.md"
+        ),
+    ),
+    through(
+        "upload_file_storage_error",
+        lambda api: api.files.upload(io.BytesIO(b"x"), "text/plain", 1, "/a.txt"),
+    ),
+    through(
+        "download_file",
+        lambda api: api.files.download(FILE, fulcra_userid=OTHER_USER_ID),
+    ),
+    through("delete_file", lambda api: api.files.delete(FILE)),
+    through("restore_file", lambda api: api.files.restore(FILE)),
     # groups
     through("get_groups", lambda api: api.groups.list()),
     through("get_groups_subscribed", lambda api: api.groups.list(subscribed_only=True)),
