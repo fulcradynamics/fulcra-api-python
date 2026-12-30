@@ -543,7 +543,7 @@ def restore_data_type(fulcra_api: FulcraAPI, data_type: str):
     callback=resolve_user_id,
     default=None,
     is_eager=True,
-    help="User ID for the data type (defaults to authenticated user)",
+    help="Fulcra user ID or handle for the data type (defaults to authenticated user)",
 )
 @click.argument(
     "data_type",

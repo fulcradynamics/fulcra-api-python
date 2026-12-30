@@ -88,7 +88,7 @@ def list_incoming(fulcra_api: FulcraAPI):
     "user_ids",
     multiple=True,
     callback=resolve_user_id,
-    help="User ID to share with",
+    help="Fulcra user ID or handle to share with (can be specified multiple times)",
 )
 @click.option(
     "--group-id",

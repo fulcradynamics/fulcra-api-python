@@ -36,7 +36,7 @@ def file():
     type=str,
     callback=resolve_user_id,
     default=None,
-    help="Fulcra user ID of which files to fetch.",
+    help="Fulcra user ID or handle of the user whose files to fetch.",
 )
 @pass_fulcra_api
 @requires_auth
@@ -77,7 +77,7 @@ def file_list(fulcra_api: FulcraAPI, path: str, user_id: str | None):
     type=str,
     callback=resolve_user_id,
     default=None,
-    help="Fulcra user ID of which files to fetch.",
+    help="Fulcra user ID or handle of the user whose files to fetch.",
 )
 @pass_fulcra_api
 @requires_auth
@@ -131,7 +131,7 @@ def file_stat(fulcra_api: FulcraAPI, path: str, user_id: str | None):
     type=str,
     callback=resolve_user_id,
     default=None,
-    help="Fulcra user ID of which files to fetch.",
+    help="Fulcra user ID or handle of the user whose files to fetch.",
 )
 @pass_fulcra_api
 @requires_auth

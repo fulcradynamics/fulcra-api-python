@@ -137,6 +137,25 @@ def resolve_data_source(fulcra_api: FulcraAPI, group_id, participant_id):
     return fulcra_api
 
 
+def _callback_client(ctx: click.Context) -> FulcraAPI:
+    """
+    The client, for a parameter callback that makes requests. Callbacks run
+    during parsing, before @requires_auth on the command body, so this gives
+    the same friendly error when nobody is logged in.
+    """
+    fulcra_api = ctx.find_object(FulcraAPI)
+    if fulcra_api is None:
+        raise RuntimeError(
+            "Invoked a parameter callback without a FulcraAPI context object; "
+            "the parent command group must set ctx.obj."
+        )
+    if fulcra_api.fulcra_credentials is None:
+        raise click.ClickException(
+            "No credentials found, please run `fulcra auth login`"
+        )
+    return fulcra_api
+
+
 def resolve_data_type(
     *,
     allow_multiple: bool = False,
@@ -176,20 +195,7 @@ def resolve_data_type(
         if not value.strip():
             raise click.BadParameter("a data type is required", ctx=ctx, param=param)
 
-        fulcra_api = ctx.find_object(FulcraAPI)
-        if fulcra_api is None:
-            raise RuntimeError(
-                "Invoked resolve_data_type callback without a FulcraAPI "
-                "context object; the parent command group must set ctx.obj."
-            )
-
-        # This callback runs during parsing, before @requires_auth on the command
-        # body, so surface the same friendly error here.
-        if fulcra_api.fulcra_credentials is None:
-            raise click.ClickException(
-                "No credentials found, please run `fulcra auth login`"
-            )
-
+        fulcra_api = _callback_client(ctx)
         user_id = ctx.params.get(user_id_param) if user_id_param else None
         if user_id is None and default_to_authenticated:
             user_id = fulcra_api.get_fulcra_userid()
@@ -306,21 +312,38 @@ def clean_handle(value: str) -> str:
 
 def resolve_user_id(ctx: click.Context, param: click.Parameter, value):
     """
-    Callback for --user-id options: refuses a blank value (see reject_blank) or
-    one that isn't a UUID, which every Fulcra user id is. Otherwise the server
-    rejects it, and the error surfaces as a problem with some other argument.
+    Callback for user ID parameters, which also accept a handle: the command
+    receives user IDs only. Refuses a blank value (see reject_blank) and a
+    handle nobody has.
+
+    User IDs are passed on without a request. A repeatable option's handles are
+    looked up together, and a user given twice is passed on once.
     """
     reject_blank(ctx, param, value)
-    for v in value if isinstance(value, tuple) else (value,):
-        if v is None:
-            continue
-        try:
-            uuid.UUID(v)
-        except ValueError:
+    values = value if isinstance(value, tuple) else (value,)
+    handles = {v: clean_handle(v) for v in values if v is not None and not is_uuid(v)}
+    if not handles:
+        return value
+
+    if not all(handles.values()):
+        raise click.BadParameter("a handle can't be empty", ctx=ctx, param=param)
+    try:
+        found = _callback_client(ctx).user.lookup(
+            handles=list(dict.fromkeys(handles.values()))
+        )
+    except FulcraHTTPError as exc:
+        raise click.BadParameter(error_message(exc), ctx=ctx, param=param)
+    user_ids = {user["handle"]: user["fulcra_userid"] for user in found}
+
+    for handle in handles.values():
+        if handle not in user_ids:
             raise click.BadParameter(
-                f"must be a Fulcra user ID (a UUID), got {v!r}", ctx=ctx, param=param
+                f"no Fulcra user has the handle {handle!r}", ctx=ctx, param=param
             )
-    return value
+    resolved = tuple(
+        dict.fromkeys(user_ids[handles[v]] if v in handles else v for v in values)
+    )
+    return resolved if isinstance(value, tuple) else resolved[0]
 
 
 def parse_time(ctx: click.Context, param: click.Parameter, value: str) -> datetime:

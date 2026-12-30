@@ -646,7 +646,7 @@ def sleep_cycles_aggregated(
     callback=resolve_user_id,
     default=None,
     is_eager=True,
-    help="Fulcra user ID to query data for (requires an active datashare from that user).",
+    help="Fulcra user ID or handle to query data for (requires an active datashare from that user).",
 )
 @click.argument(
     "data_type",
@@ -774,7 +774,7 @@ def get_records(
     type=str,
     callback=resolve_user_id,
     default=None,
-    help="Fulcra user ID of which data types to fetch.",
+    help="Fulcra user ID or handle of the user whose data types to fetch.",
 )
 @pass_fulcra_api
 @requires_auth
@@ -923,7 +923,7 @@ def user_info(fulcra_api: FulcraAPI):
     callback=resolve_user_id,
     default=None,
     is_eager=True,
-    help="Fulcra user ID to query data updates for (requires an active datashare from that user).",
+    help="Fulcra user ID or handle to query data updates for (requires an active datashare from that user).",
 )
 @click.option(
     "--include-shared",
