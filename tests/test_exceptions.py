@@ -21,12 +21,6 @@ from fulcra_api.exceptions import (
     FulcraRequestError,
     FulcraTimeoutError,
 )
-from fulcra_api.oidc import (
-    FulcraAuthError as OidcAuthError,
-    FulcraAuthUnavailable as OidcAuthUnavailable,
-    FulcraOIDCProvider,
-    FulcraReauthRequired as OidcReauthRequired,
-)
 
 from .conftest import capture_request, offline_client
 
@@ -45,10 +39,7 @@ def test_exception_hierarchy_and_exports():
     # never accidentally swallows auth refresh failures.
     assert not issubclass(FulcraAuthError, FulcraHTTPError)
 
-    # Backwards-compatible re-exports from fulcra_api.oidc and package root
-    assert OidcAuthError is FulcraAuthError
-    assert OidcReauthRequired is FulcraReauthRequired
-    assert OidcAuthUnavailable is FulcraAuthUnavailable
+    # Backwards-compatible re-exports from the package root
     for name in (
         "FulcraError",
         "FulcraAuthError",
@@ -165,28 +156,24 @@ def test_upload_file_translates_presigned_upload_errors():
     assert excinfo.value.url == "https://upload.example/x"
 
 
-def test_oidc_translates_http_and_transport_errors():
+def test_login_translates_http_and_transport_errors():
     def fail_http(request: httpx.Request) -> httpx.Response:
         return httpx.Response(400, json={"error": "invalid_request"})
 
-    provider = FulcraOIDCProvider(
-        domain="auth.example",
-        client_id="cid",
-        scope="openid",
-        audience="aud",
-        http_client=httpx.Client(transport=httpx.MockTransport(fail_http)),
+    client = offline_client(
+        http_client=httpx.Client(transport=httpx.MockTransport(fail_http))
     )
     with pytest.raises(FulcraAPIError) as excinfo:
-        provider.get_device_code()
+        client.get_device_code()
     assert excinfo.value.status_code == 400
     assert excinfo.value.json() == {"error": "invalid_request"}
 
     def fail_timeout(request: httpx.Request) -> httpx.Response:
         raise httpx.ReadTimeout("timed out")
 
-    provider.http_client = httpx.Client(transport=httpx.MockTransport(fail_timeout))
+    client.http_client = httpx.Client(transport=httpx.MockTransport(fail_timeout))
     with pytest.raises(FulcraTimeoutError):
-        provider.get_token("refresh_token", {"refresh_token": "rt"})
+        client._run(client._token_steps("refresh_token", {"refresh_token": "rt"}))
 
 
 def test_fulcra_api_path_without_leading_slash():
@@ -225,8 +212,6 @@ def test_cli_auth_error_keeps_dedicated_exit_code(monkeypatch, tmp_path):
 
     monkeypatch.setattr(FulcraAPI, "calendars", fail)
 
-    result = CliRunner().invoke(
-        cli, ["--config-path", str(tmp_path), "calendars"]
-    )
+    result = CliRunner().invoke(cli, ["--config-path", str(tmp_path), "calendars"])
     assert result.exit_code == EXIT_REAUTH_REQUIRED
     assert "invalid_grant" in result.output

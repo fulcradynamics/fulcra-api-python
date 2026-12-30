@@ -36,7 +36,6 @@ from .exceptions import (  # noqa: F401
     FulcraRequestError,
     FulcraTimeoutError,
 )
-from .oidc import FulcraOIDCProvider  # noqa: F401
 from .user_agent import build_user_agent  # noqa: F401
 
 __all__ = [

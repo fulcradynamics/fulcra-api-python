@@ -12,18 +12,21 @@ from typing_extensions import deprecated
 from ..exceptions import (
     FulcraAuthError,
 )
-from ..oidc import DEVICE_CODE_GRANT, FormPost, Sleep
 from ._access import FulcraDataFrameMixin
 from ._base import FulcraAPIBase
 from ._common import (
     DEFAULT_TIMEOUT,
+    DEVICE_CODE_GRANT,
     UNSET,
 )
 from ._files import FileDownload
 from ._group_participant import FulcraGroupParticipant
 from ._transport import (
+    FormPost,
+    Login,
     PreparedRequest,
     Request,
+    Sleep,
     Steps,
     Upload,
     check_response,
@@ -54,7 +57,7 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
         Each failed request's error is thrown into the steps, which can handle
         it or let it propagate.
         """
-        response: Any = None  # the last step's response (None for a Sleep)
+        response: Any = None  # None for Sleep and Login
         error: Optional[Exception] = None
         while True:
             try:
@@ -66,21 +69,26 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
                 time.sleep(step.seconds)
                 continue
             try:
-                response = self._perform(step)
+                if isinstance(step, Login):
+                    self._commit_login(step.credentials)
+                else:
+                    response = self._perform(step)
             except Exception as exc:
                 error = exc
 
     def _perform(self, step: Union[Request, Upload, FormPost]) -> httpx.Response:
         """Send one request, refreshing the token as needed, and check it."""
         if isinstance(step, FormPost):
-            return self._post_form(step)
-        if isinstance(step, Upload):
+            response = self._send(self._prepare_form(step))
+        elif isinstance(step, Upload):
             response = self._send(self._prepare_upload(step))
         else:
+            login_generation = self._login_generation
             # Refresh our access token if it's expired or about to be
             if step.authenticated:
                 self.refresh_if_expiring()
-            response = self._send(self._prepare(step), step.stream)
+            prepared = self._prepare(step, login_generation)
+            response = self._send(prepared, step.stream)
             if (
                 response.status_code == 401
                 and step.authenticated
@@ -89,8 +97,16 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
                 # The server rejected a token we believed was valid (e.g. a
                 # wrong local clock): refresh it and try once more.
                 response.close()
-                self.refresh_credentials()
-                response = self._send(self._prepare(step), step.stream)
+                with self._sync_refresh_lock:
+                    if (
+                        self._login_generation == login_generation
+                        and prepared.headers["Authorization"]
+                        == f"Bearer {self._logged_in().access_token}"
+                    ):
+                        self._refresh_credentials()
+                response = self._send(
+                    self._prepare(step, login_generation), step.stream
+                )
             if step.stream and not response.is_success:
                 # Read the body, for the FulcraAPIError. Not only 4xx and 5xx:
                 # check_response also refuses a redirect that wasn't followed.
@@ -116,16 +132,6 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
         except httpx.RequestError as exc:
             raise transport_error(exc, prepared.url, prepared.method) from exc
 
-    def _post_form(self, step: FormPost) -> httpx.Response:
-        try:
-            response = self.http_client.request(
-                **self.oidc.form_request(step.url, step.form)
-            )
-        except httpx.RequestError as exc:
-            raise transport_error(exc, step.url, "POST") from exc
-        self.oidc.check_form_response(response)
-        return response
-
     @deprecated(
         "FulcraAPI.get_token() is deprecated; use FulcraAPI.authorize() instead."
     )
@@ -142,7 +148,7 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
 
         try:
             creds = self._run(
-                self.oidc.token_steps(DEVICE_CODE_GRANT, {"device_code": device_code})
+                self._token_steps(DEVICE_CODE_GRANT, {"device_code": device_code})
             )
             return (
                 creds.access_token,
@@ -187,6 +193,13 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
             FulcraReauthRequired: the refresh token was rejected.
             FulcraAuthUnavailable: the login service couldn't be reached.
         """
+        before = self._logged_in()
+        with self._sync_refresh_lock:
+            if self.fulcra_credentials is before:
+                self._refresh_credentials()
+
+    def _refresh_credentials(self) -> None:
+        """Refresh with the client's refresh lock already held."""
         if self.credentials_store is None:
             self._exchange_refresh_token()
             return
@@ -201,9 +214,9 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
             self.credentials_store.save(self._logged_in())
 
     def _exchange_refresh_token(self):
-        self._accept_refreshed_credentials(
-            self.oidc.refresh_credentials(self._logged_in())
-        )
+        before = self._logged_in()
+        refreshed = self._run(self._refresh_steps(before))
+        self._accept_refreshed_credentials(before, refreshed)
 
     def refresh_if_expiring(self):
         """
@@ -214,11 +227,15 @@ class FulcraAPI(FulcraAPIBase, FulcraDataFrameMixin):
         """
         if not self._should_refresh_before_request():
             return
-        try:
-            self.refresh_credentials()
-        except FulcraAuthError:
-            if self._logged_in().is_expired():
-                raise
+        with self._sync_refresh_lock:
+            # Another request may have refreshed it while this one waited.
+            if not self._should_refresh_before_request():
+                return
+            try:
+                self._refresh_credentials()
+            except FulcraAuthError:
+                if self._logged_in().is_expired():
+                    raise
 
     def fulcra_api(
         self,

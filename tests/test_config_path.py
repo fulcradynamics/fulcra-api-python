@@ -5,9 +5,9 @@ import datetime
 from click.testing import CliRunner
 
 import fulcra_api.cli as cli_module
+from fulcra_api.core import FulcraAPI
 from fulcra_api.credentials import FulcraCredentials
 from fulcra_api.credentials_store import CredentialsFile
-from fulcra_api.oidc import FulcraOIDCProvider
 
 
 def creds(token: str) -> FulcraCredentials:
@@ -20,7 +20,7 @@ def creds(token: str) -> FulcraCredentials:
 
 def test_login_saves_to_the_config_path(monkeypatch, tmp_path):
     monkeypatch.setattr(
-        FulcraOIDCProvider, "poll_for_token", lambda self, **kwargs: creds("test-token")
+        FulcraAPI, "poll_for_token", lambda self, **kwargs: creds("test-token")
     )
 
     result = CliRunner().invoke(

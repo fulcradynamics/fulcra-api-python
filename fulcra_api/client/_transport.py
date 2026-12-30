@@ -4,7 +4,8 @@ Requests as data, for a client that keeps its logic apart from its IO.
 An API method describes the HTTP it needs as `Steps`: a generator that yields
 a `Request` (or an `Upload`, or a login's `FormPost`) for each call it makes,
 receives the `httpx.Response` back, and returns the method's result; and a
-`Sleep` where it waits (a login, polling for the user's approval). The method never
+`Sleep` where it waits (a login, polling for the user's approval). A successful
+login yields a `Login` to install and persist its credentials. The method never
 touches the network, so the same steps run on a blocking client or an async
 one: each client's `_run` performs them in its own way.
 
@@ -21,8 +22,8 @@ from typing import Any, Callable, Generator, Optional, TypeVar, Union
 
 import httpx
 
+from ..credentials import FulcraCredentials
 from ..exceptions import FulcraError, FulcraRequestError, FulcraTimeoutError
-from ..oidc import FormPost, Sleep
 from ._common import _from_httpx_status_error
 
 _T = TypeVar("_T")
@@ -71,10 +72,31 @@ class Upload:
     size: int
 
 
+@dataclasses.dataclass(frozen=True)
+class FormPost:
+    """A form POSTed to the login service, without the access token."""
+
+    url: str
+    form: dict
+
+
+@dataclasses.dataclass(frozen=True)
+class Sleep:
+    """Wait before the next step."""
+
+    seconds: float
+
+
+@dataclasses.dataclass(frozen=True)
+class Login:
+    """Commit a new session, saving it under the credentials file lock if set."""
+
+    credentials: FulcraCredentials = dataclasses.field(repr=False)
+
+
 # The steps of an API method: yields what to send, is sent each response, and
-# returns the method's result. A login also yields the login service's
-# `FormPost` and `Sleep` (see `oidc.AuthSteps`).
-Steps = Generator[Union[Request, Upload, FormPost, Sleep], httpx.Response, _T]
+# returns the method's result.
+Steps = Generator[Union[Request, Upload, FormPost, Sleep, Login], httpx.Response, _T]
 
 
 def single(

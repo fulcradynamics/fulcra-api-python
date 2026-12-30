@@ -9,7 +9,7 @@ import time
 from typing import Generator, Optional
 
 from .credentials import FulcraCredentials
-from .oidc import FulcraAuthUnavailable
+from .exceptions import FulcraAuthUnavailable
 
 if sys.platform == "win32":
     import msvcrt

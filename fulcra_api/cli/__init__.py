@@ -7,7 +7,7 @@ import click
 from .. import __version__
 from ..core import FulcraAPI
 from ..credentials import FulcraCredentials
-from ..oidc import FulcraAuthError, FulcraReauthRequired
+from ..exceptions import FulcraAuthError, FulcraReauthRequired
 from .auth import auth
 from .commands import (
     apple_location_updates,

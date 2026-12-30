@@ -25,9 +25,7 @@ def answer_logins(client: FulcraAPI, response: httpx.Response) -> list:
         forms.append(dict(urllib.parse.parse_qsl(request.content.decode())))
         return response
 
-    client.http_client = client.oidc.http_client = httpx.Client(
-        transport=httpx.MockTransport(handler)
-    )
+    client.http_client = httpx.Client(transport=httpx.MockTransport(handler))
     return forms
 
 
@@ -49,14 +47,14 @@ def test_get_authorization_code_url_basic(client: FulcraAPI):
     redirect_uri = "https://testing.fulcradynamics.com/callback"
     url_str = client.get_authorization_code_url(redirect_uri=redirect_uri)
 
-    assert url_str.startswith(f"https://{client.oidc.domain}/authorize?")
+    assert url_str.startswith(f"https://{client.oidc_domain}/authorize?")
 
     parsed_url = urllib.parse.urlparse(url_str)
     query_params = urllib.parse.parse_qs(parsed_url.query)
 
-    assert query_params["client_id"] == [client.oidc.client_id]
-    assert query_params["audience"] == [client.oidc.audience]
-    assert query_params["scope"] == [client.oidc.scope]
+    assert query_params["client_id"] == [client.oidc_client_id]
+    assert query_params["audience"] == [client.oidc_audience]
+    assert query_params["scope"] == [client.oidc_scope]
     assert query_params["response_type"] == ["code"]
     assert query_params["redirect_uri"] == [redirect_uri]
     assert "state" not in query_params
@@ -86,7 +84,7 @@ def test_authorize_with_authorization_code_success(client: FulcraAPI):
 
     assert forms == [
         {
-            "client_id": client.oidc.client_id,
+            "client_id": client.oidc_client_id,
             "grant_type": "authorization_code",
             "code": code,
             "redirect_uri": redirect_uri,
@@ -140,10 +138,10 @@ def test_refresh_access_token_success_with_new_refresh_token(client: FulcraAPI):
     assert result is True
     assert forms == [
         {
-            "client_id": client.oidc.client_id,
+            "client_id": client.oidc_client_id,
             "grant_type": "refresh_token",
             "refresh_token": initial_refresh_token,
-            "scope": client.oidc.scope,
+            "scope": client.oidc_scope,
         }
     ]
 
@@ -193,10 +191,10 @@ def test_refresh_access_token_failure(client: FulcraAPI):
 
     with (
         patch(
-            "fulcra_api.oidc.FulcraOIDCProvider.post_form",
+            "fulcra_api.core.FulcraAPI._send",
             side_effect=Exception("Token refresh failed"),
         ),
-        patch("fulcra_api.oidc.time.sleep"),
+        patch("fulcra_api.client._sync.time.sleep"),
     ):
         result = client.refresh_access_token()
 

@@ -28,17 +28,14 @@ from fulcra_api.cli import (
     FulcraGroup,
 )
 from fulcra_api.core import FulcraAPI
-from fulcra_api.exceptions import (
-    FulcraAPIError,
-    FulcraRequestError,
-    FulcraTimeoutError,
-)
 from fulcra_api.credentials import FulcraCredentials, jwt_expiration
 from fulcra_api.credentials_store import CredentialsFile
-from fulcra_api.oidc import (
+from fulcra_api.exceptions import (
+    FulcraAPIError,
     FulcraAuthUnavailable,
-    FulcraOIDCProvider,
     FulcraReauthRequired,
+    FulcraRequestError,
+    FulcraTimeoutError,
 )
 
 auth_module = importlib.import_module("fulcra_api.cli.auth")
@@ -66,10 +63,30 @@ def api_error(code: int, body: dict | None = None) -> FulcraAPIError:
 
 
 @pytest.fixture
-def provider() -> FulcraOIDCProvider:
-    return FulcraOIDCProvider(
-        domain="auth.example", client_id="cid", scope="openid", audience="aud"
+def provider() -> FulcraAPI:
+    return FulcraAPI(
+        oidc_domain="auth.example",
+        oidc_client_id="cid",
+        oidc_scope="openid",
+        oidc_audience="aud",
     )
+
+
+def refresh(client: FulcraAPI, credentials: FulcraCredentials) -> FulcraCredentials:
+    return client._run(client._refresh_steps(credentials))
+
+
+def refresh_returning(value=None, error=None) -> MagicMock:
+    """A stand-in for `FulcraAPI._refresh_steps` that returns `value` (or
+    raises `error`) without any IO."""
+
+    def steps(credentials):
+        if error is not None:
+            raise error
+        return value
+        yield
+
+    return MagicMock(side_effect=steps)
 
 
 @pytest.fixture
@@ -185,7 +202,9 @@ def test_get_token_stamps_an_aware_expiry_with_a_timeout(provider):
         )
 
     provider.http_client = httpx.Client(transport=httpx.MockTransport(handler))
-    creds = provider.get_token("refresh_token", {"refresh_token": "rt"})
+    creds = provider._run(
+        provider._token_steps("refresh_token", {"refresh_token": "rt"})
+    )
 
     assert seen[0].extensions["timeout"]["read"] > 0
     assert creds.access_token_expiration == jwt_expiration(token)
@@ -197,7 +216,7 @@ def test_get_token_stamps_an_aware_expiry_with_a_timeout(provider):
 def test_rejected_refresh_token_needs_reauth_without_retrying(provider):
     with patch.object(
         provider,
-        "post_form",
+        "_send",
         side_effect=api_error(
             403,
             {
@@ -205,10 +224,10 @@ def test_rejected_refresh_token_needs_reauth_without_retrying(provider):
                 "error_description": "Unknown or invalid refresh token.",
             },
         ),
-    ) as post_form:
+    ) as send:
         with pytest.raises(FulcraReauthRequired, match="invalid_grant"):
-            provider.refresh_credentials(FulcraCredentials(refresh_token="rt"))
-    assert post_form.call_count == 1
+            refresh(provider, FulcraCredentials(refresh_token="rt"))
+    assert send.call_count == 1
 
 
 @pytest.mark.parametrize(
@@ -221,21 +240,27 @@ def test_rejected_refresh_token_needs_reauth_without_retrying(provider):
     ],
 )
 def test_temporary_failures_are_retried_then_reported(provider, error):
-    with patch("fulcra_api.oidc.time.sleep"), patch.object(
-        provider, "post_form", side_effect=error
-    ) as post_form:
+    with (
+        patch("fulcra_api.client._sync.time.sleep"),
+        patch.object(provider, "_send", side_effect=error) as send,
+    ):
         with pytest.raises(FulcraAuthUnavailable):
-            provider.refresh_credentials(FulcraCredentials(refresh_token="rt"))
-    assert post_form.call_count == 3
+            refresh(provider, FulcraCredentials(refresh_token="rt"))
+    assert send.call_count == 3
 
 
 def test_temporary_failure_then_success(provider):
     fresh = make_jwt(3600)
-    token = httpx.Response(200, json={"access_token": fresh, "expires_in": 3600})
-    with patch("fulcra_api.oidc.time.sleep"), patch.object(
-        provider, "post_form", side_effect=[api_error(502), token]
+    token = httpx.Response(
+        200,
+        json={"access_token": fresh, "expires_in": 3600},
+        request=httpx.Request("POST", "https://auth.example/oauth/token"),
+    )
+    with (
+        patch("fulcra_api.client._sync.time.sleep"),
+        patch.object(provider, "_send", side_effect=[api_error(502), token]),
     ):
-        refreshed = provider.refresh_credentials(FulcraCredentials(refresh_token="rt"))
+        refreshed = refresh(provider, FulcraCredentials(refresh_token="rt"))
     assert refreshed.access_token == fresh
 
 
@@ -250,13 +275,15 @@ def test_failed_refresh_raises_instead_of_sending_an_expired_token():
     seen: list[httpx.Request] = []
     client = expired_client(
         http_client=httpx.Client(
-            transport=httpx.MockTransport(lambda req: seen.append(req) or httpx.Response(200))
+            transport=httpx.MockTransport(
+                lambda req: seen.append(req) or httpx.Response(200)
+            )
         )
     )
     with patch.object(
-        client.oidc,
-        "refresh_credentials",
-        side_effect=FulcraReauthRequired("invalid_grant"),
+        client,
+        "_refresh_steps",
+        refresh_returning(error=FulcraReauthRequired("invalid_grant")),
     ):
         with pytest.raises(FulcraReauthRequired):
             client.fulcra_api("/user/v1alpha1/info")
@@ -275,9 +302,9 @@ def test_token_about_to_expire_is_refreshed_before_the_request():
     )
     fresh = make_jwt(3600)
     with patch.object(
-        client.oidc,
-        "refresh_credentials",
-        return_value=FulcraCredentials(access_token=fresh),
+        client,
+        "_refresh_steps",
+        refresh_returning(FulcraCredentials(access_token=fresh)),
     ):
         client.fulcra_api("/user/v1alpha1/info")
     assert seen[-1].headers.get("authorization") == f"Bearer {fresh}"
@@ -295,7 +322,7 @@ def test_failed_refresh_of_a_still_valid_token_still_sends_it():
         ),
     )
     with patch.object(
-        client.oidc, "refresh_credentials", side_effect=FulcraAuthUnavailable("down")
+        client, "_refresh_steps", refresh_returning(error=FulcraAuthUnavailable("down"))
     ):
         client.fulcra_api("/user/v1alpha1/info")
     assert seen[-1].headers.get("authorization") == f"Bearer {held}"
@@ -316,9 +343,9 @@ def test_401_refreshes_and_retries_once():
     )
     fresh = make_jwt(3600) + "x"
     with patch.object(
-        client.oidc,
-        "refresh_credentials",
-        return_value=FulcraCredentials(access_token=fresh),
+        client,
+        "_refresh_steps",
+        refresh_returning(FulcraCredentials(access_token=fresh)),
     ):
         assert client.fulcra_api("/user/v1alpha1/info") == b"{}"
     assert len(seen) == 2
@@ -328,7 +355,7 @@ def test_401_refreshes_and_retries_once():
 def test_refresh_access_token_keeps_returning_false_on_failure():
     client = expired_client()
     with patch.object(
-        client.oidc, "refresh_credentials", side_effect=FulcraAuthUnavailable("down")
+        client, "_refresh_steps", refresh_returning(error=FulcraAuthUnavailable("down"))
     ):
         assert client.refresh_access_token() is False
 
@@ -359,9 +386,9 @@ def test_second_process_reuses_a_refresh_another_already_did(tmp_path):
     b = FulcraAPI(credentials=store.load(), credentials_store=store)
 
     fresh = FulcraCredentials(access_token=make_jwt(3600), refresh_token="rt2")
-    with patch.object(a.oidc, "refresh_credentials", return_value=fresh) as a_refresh:
+    with patch.object(a, "_refresh_steps", refresh_returning(fresh)) as a_refresh:
         a.refresh_credentials()
-    with patch.object(b.oidc, "refresh_credentials") as b_refresh:
+    with patch.object(b, "_refresh_steps", refresh_returning()) as b_refresh:
         b.refresh_credentials()
 
     a_refresh.assert_called_once()
@@ -380,9 +407,9 @@ def test_refresh_uses_the_stored_refresh_token(tmp_path):
     store.save(FulcraCredentials(access_token=make_jwt(-30), refresh_token="rt2"))
 
     with patch.object(
-        client.oidc,
-        "refresh_credentials",
-        return_value=FulcraCredentials(access_token=make_jwt(3600)),
+        client,
+        "_refresh_steps",
+        refresh_returning(FulcraCredentials(access_token=make_jwt(3600))),
     ) as refresh:
         client.refresh_credentials()
 
@@ -436,7 +463,7 @@ def test_print_access_token_reuses_a_valid_token():
     client = FulcraAPI(
         credentials=FulcraCredentials(access_token=held, refresh_token="rt")
     )
-    with patch.object(client.oidc, "refresh_credentials") as refresh:
+    with patch.object(client, "_refresh_steps", refresh_returning()) as refresh:
         result = CliRunner().invoke(auth_module.get_access_token, [], obj=client)
     assert result.exit_code == 0, result.output
     refresh.assert_not_called()

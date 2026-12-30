@@ -63,6 +63,16 @@ FULCRA_OIDC_SCOPE = os.environ.get(
     "FULCRA_OIDC_SCOPE", "openid profile name email offline_access"
 )
 
+# Seconds to wait for the login service before giving up on a request.
+TOKEN_REQUEST_TIMEOUT = 30
+
+# Attempts at a refresh that fails for a reason worth retrying, and the delay
+# before the first retry (doubled each time).
+REFRESH_ATTEMPTS = 3
+REFRESH_RETRY_DELAY = 2.0
+
+DEVICE_CODE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
+
 # Refresh an access token this long before it expires
 REFRESH_LEEWAY = datetime.timedelta(seconds=60)
 
