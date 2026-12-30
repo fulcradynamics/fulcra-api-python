@@ -282,19 +282,22 @@ def leave(fulcra_api: FulcraAPI, grant_id: str):
     "--add-user-id",
     "add_user_ids",
     multiple=True,
-    help="Add a user to share with (can be specified multiple times)",
+    callback=resolve_user_id,
+    help="Add a user to share with, by user ID or handle (can be specified multiple times)",
 )
 @click.option(
     "--remove-user-id",
     "remove_user_ids",
     multiple=True,
-    help="Remove a user from the share (can be specified multiple times)",
+    callback=resolve_user_id,
+    help="Remove a user from the share, by user ID or handle (can be specified multiple times)",
 )
 @click.option(
     "--set-user-id",
     "set_user_ids",
     multiple=True,
-    help="Replace all users with this list (can be specified multiple times)",
+    callback=resolve_user_id,
+    help="Replace all users with this list of user IDs or handles (can be specified multiple times)",
 )
 @click.option(
     "--add-group-id",
@@ -662,7 +665,7 @@ def update(
     "shared-data-types",
     short_help="Summarize what a user shares with you over a time range",
 )
-@click.argument("user_id")
+@click.argument("user_id", callback=resolve_user_id)
 @time_range
 @pass_fulcra_api
 @requires_auth
@@ -674,7 +677,7 @@ def shared_data_types(
     Use this before querying someone else's data, instead of discovering the
     limits of your access by being denied.
 
-    USER_ID: Fulcra user ID of the person sharing with you
+    USER_ID: Fulcra user ID or handle of the person sharing with you
 
     TIME_RANGE: Two start & end date arguments in ISO8601 format or a single
     interval argument relative to the current time ("1 week", "2 days", "3h", etc.)

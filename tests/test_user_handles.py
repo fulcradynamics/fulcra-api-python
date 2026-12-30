@@ -206,3 +206,32 @@ def test_file_share_by_handle(client, server):
         {"allowed_fulcra_userid": ALICE},
         {"allowed_fulcra_userid": BOB},
     ]
+
+
+@pytest.mark.parametrize(
+    "args, user_ids",
+    [
+        (["--add-user-id", "alice"], [ALICE, BOB]),
+        (["--remove-user-id", "bob"], []),
+        (["--set-user-id", "alice"], [ALICE]),
+    ],
+    ids=["add", "remove", "set"],
+)
+def test_share_update_by_handle(client, server, args, user_ids):
+    """Of a share with Bob."""
+    result = CliRunner().invoke(share, ["update", SHARE_ID, *args], obj=client)
+
+    assert result.exit_code == 0, result.output
+    assert _body(server, "PUT") == {
+        "permissions": [{"allowed_fulcra_userid": u} for u in user_ids]
+    }
+
+
+def test_shared_data_types_by_handle(client, server):
+    result = CliRunner().invoke(
+        share, ["shared-data-types", "alice", "1 week"], obj=client
+    )
+
+    assert result.exit_code == 0, result.output
+    [request] = server.requests
+    assert request.url.path == f"/user/v1/shared/{ALICE}/data_types"
