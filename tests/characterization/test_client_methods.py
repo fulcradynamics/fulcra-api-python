@@ -827,6 +827,43 @@ CASES = [
         lambda api: api.get_group_jwks(),
         [("GET", "/user/v1/group/.well-known/jwks.json", {"keys": []})],
     ),
+    Case(
+        "get_group_participant_metadata",
+        lambda api: api.get_group_participant_metadata(GROUP, PARTICIPANT),
+        [
+            (
+                "GET",
+                rf"/user/v1/group/{GROUP}/participants/{PARTICIPANT}/metadata",
+                {"score": 1},
+            )
+        ],
+    ),
+    Case(
+        "set_group_participant_metadata",
+        lambda api: api.set_group_participant_metadata(
+            GROUP, PARTICIPANT, {"score": 2}
+        ),
+        [
+            (
+                "PUT",
+                rf"/user/v1/group/{GROUP}/participants/{PARTICIPANT}/metadata",
+                204,
+            )
+        ],
+    ),
+    Case(
+        "update_group_participant_metadata",
+        lambda api: api.update_group_participant_metadata(
+            GROUP, PARTICIPANT, {"level": "gold"}
+        ),
+        [
+            (
+                "PATCH",
+                rf"/user/v1/group/{GROUP}/participants/{PARTICIPANT}/metadata",
+                204,
+            )
+        ],
+    ),
 ]
 
 
@@ -1095,6 +1132,52 @@ NAMESPACE_CASES = [
     through(
         "list_shared_data_types",
         lambda api: api.shares.shared_data_types(OTHER_USER_ID, START, END),
+    ),
+    # groups
+    through("get_groups", lambda api: api.groups.list()),
+    through("get_groups_subscribed", lambda api: api.groups.list(subscribed_only=True)),
+    through("get_group", lambda api: api.groups.get(GROUP)),
+    through(
+        "create_group",
+        lambda api: api.groups.create(
+            "Step Challenge",
+            "Fulcra",
+            "desc",
+            fulcra_data_types=["StepCount"],
+            group_url="https://x.example",
+            time_start="2026-07-01T00:00:00Z",
+            time_end="2026-08-01T00:00:00-07:00",
+            detail_markdown="d",
+            agreement_markdown="a",
+            withdraw_markdown="w",
+            header_image_url="h",
+            preview_image_url="p",
+            friendly_id="f",
+        ),
+    ),
+    through(
+        "create_group_minimal", lambda api: api.groups.create("Audience", "Me", "desc")
+    ),
+    through(
+        "update_group",
+        lambda api: api.groups.update(GROUP, description="new", preview_image_url=None),
+    ),
+    through("delete_group", lambda api: api.groups.delete(GROUP)),
+    through("join_group", lambda api: api.groups.join(GROUP)),
+    through("leave_group", lambda api: api.groups.leave(GROUP)),
+    through("get_group_participants", lambda api: api.groups.participants(GROUP)),
+    through("get_group_jwks", lambda api: api.groups.jwks()),
+    through(
+        "get_group_participant_metadata",
+        lambda api: api.groups.get_metadata(GROUP, PARTICIPANT),
+    ),
+    through(
+        "set_group_participant_metadata",
+        lambda api: api.groups.set_metadata(GROUP, PARTICIPANT, {"score": 2}),
+    ),
+    through(
+        "update_group_participant_metadata",
+        lambda api: api.groups.update_metadata(GROUP, PARTICIPANT, {"level": "gold"}),
     ),
     # data_updates: a method of both clients, so its cases run as they are
     *(

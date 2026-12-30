@@ -7,7 +7,7 @@ import pytest
 from fulcra_api.core import FulcraGroupParticipant
 from fulcra_api.exceptions import FulcraAPIError
 
-from .conftest import offline_client
+from .conftest import capture_request, offline_client
 
 #
 # Offline tests (no authorization required)
@@ -124,13 +124,7 @@ def test_create_group_is_always_private():
     from fulcra_api.cli.groups import create
 
     client = offline_client()
-    captured = {}
-
-    def fake_fulcra_api(url_path, method="GET", data=None, **kwargs):
-        captured["data"] = data
-        return b'{"group": {}}'
-
-    client.fulcra_api = fake_fulcra_api
+    captured = capture_request(client, b'{"group": {}}')
 
     client.create_group(
         title="t",
@@ -155,13 +149,7 @@ def test_create_group_without_data_types():
     server requires it to be present, and rejects the request without it.
     """
     client = offline_client()
-    captured = {}
-
-    def fake_fulcra_api(url_path, method="GET", data=None, **kwargs):
-        captured["data"] = data
-        return b'{"group": {}}'
-
-    client.fulcra_api = fake_fulcra_api
+    captured = capture_request(client, b'{"group": {}}')
 
     client.create_group(
         title="t",
@@ -178,13 +166,7 @@ def test_create_group_without_a_url():
     optional, so the client must neither require it nor omit the key.
     """
     client = offline_client()
-    captured = {}
-
-    def fake_fulcra_api(url_path, method="GET", data=None, **kwargs):
-        captured["data"] = data
-        return b'{"group": {}}'
-
-    client.fulcra_api = fake_fulcra_api
+    captured = capture_request(client, b'{"group": {}}')
 
     client.create_group(title="t", responsible_entity="r", description="d")
     assert captured["data"]["group_url"] is None
@@ -197,13 +179,7 @@ def test_cli_group_create_without_a_url():
     from fulcra_api.cli.groups import create
 
     client = offline_client()
-    captured = {}
-
-    def fake_fulcra_api(url_path, method="GET", data=None, **kwargs):
-        captured["data"] = data
-        return b'{"group": {"id": "gid"}}'
-
-    client.fulcra_api = fake_fulcra_api
+    captured = capture_request(client, b'{"group": {"id": "gid"}}')
 
     result = CliRunner().invoke(
         create,
@@ -240,13 +216,7 @@ def test_cli_group_create_without_data_types_skips_the_catalog():
     from fulcra_api.cli.groups import create
 
     client = offline_client()
-    captured = {}
-
-    def fake_fulcra_api(url_path, method="GET", data=None, **kwargs):
-        captured["data"] = data
-        return b'{"group": {"id": "gid"}}'
-
-    client.fulcra_api = fake_fulcra_api
+    captured = capture_request(client, b'{"group": {"id": "gid"}}')
     client.v1_catalog = lambda *a, **k: pytest.fail("catalog should not be fetched")
 
     result = CliRunner().invoke(
@@ -291,13 +261,7 @@ def test_create_group_requires_timezone(parameter_name):
 
 def test_create_group_accepts_timezone_aware_boundaries():
     client = offline_client()
-    captured = {}
-
-    def fake_fulcra_api(url_path, method="GET", data=None, **kwargs):
-        captured["data"] = data
-        return b'{"group": {}}'
-
-    client.fulcra_api = fake_fulcra_api
+    captured = capture_request(client, b'{"group": {}}')
     offset = datetime.timezone(datetime.timedelta(hours=-7))
     client.create_group(
         title="t",
