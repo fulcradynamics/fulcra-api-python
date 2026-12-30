@@ -19,6 +19,7 @@ dependencies = [
     "jsonschema>=4.0.0",
     "click-option-group>=0.5.9",
     "httpx>=0.28.1",
+    "typing-extensions>=4.5.0",
 ]
 packages = [{ include = "fulcra_api" }]
 
@@ -63,3 +64,12 @@ module-root = ""
 [build-system]
 requires = ["uv_build>=0.11.3,<0.12.0"]
 build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+filterwarnings = [
+    # Tests may use the deprecated API (that's how it stays tested), but the
+    # library itself, CLI included, must not: there it's an error. (Later
+    # entries take precedence.)
+    "ignore::DeprecationWarning:tests",
+    "error::DeprecationWarning:fulcra_api",
+]

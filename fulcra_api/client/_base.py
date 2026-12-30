@@ -12,6 +12,7 @@ import base64
 import datetime
 import json
 import urllib.parse
+import warnings
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -25,6 +26,7 @@ from typing import (
 )
 
 import httpx
+from typing_extensions import deprecated
 
 from ..credentials import FulcraCredentials
 from ..exceptions import FulcraAPIError, FulcraRequestError
@@ -57,6 +59,7 @@ if TYPE_CHECKING:
     from ..credentials_store import CredentialsFile
 
 _T = TypeVar("_T")
+_N = TypeVar("_N")
 
 
 class FulcraAPIBase(abc.ABC):
@@ -130,6 +133,7 @@ class FulcraAPIBase(abc.ABC):
         self.user_agent = build_user_agent(self.user_agent_extra)
 
         self.http_client = http_client or self._default_http_client()
+        self._namespaces: Dict[str, Any] = {}
 
         # New OIDC provider which should replace most of the oidc workflow functionality here
         self.oidc = FulcraOIDCProvider(
@@ -154,6 +158,18 @@ class FulcraAPIBase(abc.ABC):
         self.fulcra_api_port = audience_url.port
 
         # Support for deprecated constructor credential params
+        if (
+            access_token is not None
+            or access_token_expiration is not None
+            or refresh_token is not None
+        ):
+            warnings.warn(
+                "FulcraAPI's access_token, access_token_expiration and "
+                "refresh_token parameters are deprecated; pass "
+                "credentials=FulcraCredentials(...) instead.",
+                DeprecationWarning,
+                stacklevel=2,
+            )
         if self.fulcra_credentials is None and (
             access_token is not None
             or access_token_expiration is not None
@@ -194,32 +210,80 @@ class FulcraAPIBase(abc.ABC):
         """
         return self.oidc.make_authorization_code_url(redirect_uri, state)
 
+    @deprecated(
+        "FulcraAPI.set_cached_access_token() is deprecated; use fulcra_credentials.access_token instead."
+    )
     def set_cached_access_token(self, token: str):
-        """Deprecated. Directly set access token on credentials."""
+        """
+        Directly set access token on credentials.
+
+        Deprecated:
+            Use `fulcra_credentials.access_token` instead.
+        """
         self.fulcra_credentials.access_token = token
 
+    @deprecated(
+        "FulcraAPI.set_cached_access_token_expiration() is deprecated; use fulcra_credentials.access_token_expiration instead."
+    )
     def set_cached_access_token_expiration(self, expiration: datetime.datetime):
-        """Deprecated. Directly set access token expiration on credentials."""
+        """
+        Directly set access token expiration on credentials.
+
+        Deprecated:
+            Use `fulcra_credentials.access_token_expiration` instead.
+        """
         self.fulcra_credentials.access_token_expiration = expiration
 
+    @deprecated(
+        "FulcraAPI.set_cached_refresh_token() is deprecated; use fulcra_credentials.refresh_token instead."
+    )
     def set_cached_refresh_token(self, token: str):
-        """Deprecated. Directly set refresh token on credentials."""
+        """
+        Directly set refresh token on credentials.
+
+        Deprecated:
+            Use `fulcra_credentials.refresh_token` instead.
+        """
         self.fulcra_credentials.refresh_token = token
 
+    @deprecated(
+        "FulcraAPI.get_cached_access_token() is deprecated; use fulcra_credentials.access_token instead."
+    )
     def get_cached_access_token(self) -> str | None:
-        """Deprecated. Return access token from current credentials."""
+        """
+        Return access token from current credentials.
+
+        Deprecated:
+            Use `fulcra_credentials.access_token` instead.
+        """
         if self.fulcra_credentials:
             return self.fulcra_credentials.access_token
         return None
 
+    @deprecated(
+        "FulcraAPI.get_cached_refresh_token() is deprecated; use fulcra_credentials.refresh_token instead."
+    )
     def get_cached_refresh_token(self) -> str | None:
-        """Deprecated. Return refresh token from current credentials"""
+        """
+        Return refresh token from current credentials
+
+        Deprecated:
+            Use `fulcra_credentials.refresh_token` instead.
+        """
         if self.fulcra_credentials:
             return self.fulcra_credentials.refresh_token
         return None
 
+    @deprecated(
+        "FulcraAPI.get_cached_access_token_expiration() is deprecated; use fulcra_credentials.access_token_expiration instead."
+    )
     def get_cached_access_token_expiration(self) -> datetime.datetime | None:
-        """Deprecated. Return access token expiration from credentials"""
+        """
+        Return access token expiration from credentials
+
+        Deprecated:
+            Use `fulcra_credentials.access_token_expiration` instead.
+        """
         if self.fulcra_credentials:
             return self.fulcra_credentials.access_token_expiration
         return None
@@ -328,55 +392,62 @@ class FulcraAPIBase(abc.ABC):
 
     # --- namespaces (see `_namespace`)
 
+    def _namespace(self, name: str, make: Callable[[Self], _N]) -> _N:
+        """The client's namespace `name`, made (by `make`) on first use, so
+        each is one object for the client's life."""
+        if name not in self._namespaces:
+            self._namespaces[name] = make(self)
+        return self._namespaces[name]
+
     @property
     def records(self) -> Records[Self]:
         """Fetching, validating and recording records."""
-        return Records(self)
+        return self._namespace("records", Records)
 
     @property
     def catalog(self) -> Catalog[Self]:
         """The data types the user can query or record, and their schemas."""
-        return Catalog(self)
+        return self._namespace("catalog", Catalog)
 
     @property
     def connections(self) -> Connections[Self]:
         """Messages to the agents of people you're connected with."""
-        return Connections(self)
+        return self._namespace("connections", Connections)
 
     @property
     def data_types(self) -> DataTypes[Self]:
         """Creating and changing custom data types."""
-        return DataTypes(self)
+        return self._namespace("data_types", DataTypes)
 
     @property
     def files(self) -> Files[Self]:
         """The user's files, with their version history."""
-        return Files(self)
+        return self._namespace("files", Files)
 
     @property
     def groups(self) -> Groups[Self]:
         """Data groups: those you own, and those you've joined."""
-        return Groups(self)
+        return self._namespace("groups", Groups)
 
     @property
     def shares(self) -> Shares[Self]:
         """The shares you've made (outgoing), and those made to you (incoming)."""
-        return Shares(self)
+        return self._namespace("shares", Shares)
 
     @property
     def tags(self) -> Tags[Self]:
         """The user's tags. Calling it lists them: ``client.tags()``."""
-        return Tags(self)
+        return self._namespace("tags", Tags)
 
     @property
     def user(self) -> User[Self]:
         """The authenticated user's information and preferences."""
-        return User(self)
+        return self._namespace("user", User)
 
     @property
     def webhooks(self) -> Webhooks[Self]:
         """The user's webhook subscriptions."""
-        return Webhooks(self)
+        return self._namespace("webhooks", Webhooks)
 
     # --- logging in
 

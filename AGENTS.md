@@ -98,7 +98,6 @@ All times must include a time zone (ISO 8601) at API boundaries. Translate resul
 ```python
 import datetime
 
-from fulcra_api import data_type_management, records
 from fulcra_api.core import FulcraAPI
 
 fulcra = FulcraAPI()
@@ -111,9 +110,9 @@ day_ago = now - datetime.timedelta(days=1)
 updates = fulcra.data_updates(day_ago, now, include_shared=True)
 
 # Create a Data Type with fields of its own
-[event] = fulcra.resolve_data_type("Event")
-builds = data_type_management.create_data_type(
-    fulcra, event, "Build finished",
+[event] = fulcra.catalog.resolve("Event")
+builds = fulcra.data_types.create(
+    event, "Build finished",
     description="One record per CI build",
     fields_schema={
         "properties": {"repo": {"type": "string"}, "seconds": {"type": "number"}},
@@ -125,10 +124,12 @@ builds = data_type_management.create_data_type(
 # type's schema first, and delivers a single record of a v1 type immediately
 # (processed right away, and webhooks fire); several records are batched (readable
 # within about a minute).
-[entry] = fulcra.resolve_data_type(builds["id"])
-records.record(fulcra, entry, [{"repo": "fulcra-api-python", "seconds": 312}])
-recent = records.get_records(fulcra, entry, day_ago, datetime.datetime.now(datetime.timezone.utc))
+[entry] = fulcra.catalog.resolve(builds["id"])
+fulcra.records.record(entry, [{"repo": "fulcra-api-python", "seconds": 312}])
+recent = fulcra.records.get(entry, day_ago, datetime.datetime.now(datetime.timezone.utc))
 ```
+
+The client's methods are grouped into namespaces: `catalog`, `records`, `data_types`, `files`, `shares`, `groups`, `tags`, `webhooks`, `connections` and `user`. `AsyncFulcraAPI` has the same namespaces, and the same data-access methods except those returning a pandas DataFrame; `await` its methods. The older flat methods (`fulcra.get_groups()`, `fulcra.resolve_data_type()`, ...) and the module functions taking a client (`records.record(fulcra, ...)`, ...) still work, but are deprecated: their warnings name the replacement.
 
 ## Command-Line Interface
 
@@ -164,15 +165,15 @@ The group's URL is optional too: a group with no webapp behind it reads back wit
 
 ### Python API
 
-On `FulcraAPI`:
+On `FulcraAPI`, in `fulcra.groups`:
 
-- Discovery/membership: `get_groups(subscribed_only=...)`, `get_group(group_id)`, `join_group(group_id)`, `leave_group(group_id)`
-- Owner operations: `create_group(...)`, `update_group(group_id, ...)` (only description, header/preview image URLs, and view description are editable), `delete_group(group_id)`, `get_group_participants(group_id)`, `get_group_jwks()`
-- Participant metadata (owner only): `get_group_participant_metadata`, `set_group_participant_metadata` (replace), `update_group_participant_metadata` (merge)
+- Discovery/membership: `list(subscribed_only=...)`, `get(group_id)`, `join(group_id)`, `leave(group_id)`
+- Owner operations: `create(...)`, `update(group_id, ...)` (only description, header/preview image URLs, and view description are editable), `delete(group_id)`, `participants(group_id)`, `jwks()`
+- Participant metadata (owner only): `get_metadata`, `set_metadata` (replace), `update_metadata` (merge)
 - Data access: `group_participant(group_id, participant_id)` returns a `FulcraGroupParticipant` accessor with the same data-access methods as the client (`metric_time_series`, `metric_samples`, `sleep_agg`, annotations, ...), scoped to that participant's shared data. Requests outside the group's data types or time range are rejected by the server.
 
 ```python
-for pid in fulcra.get_group_participants(group_id):
+for pid in fulcra.groups.participants(group_id):
     participant = fulcra.group_participant(group_id, pid)
     df = participant.metric_time_series(
         start_time="2026-07-01T00:00:00Z",
@@ -216,20 +217,20 @@ Share a user-defined Data Type by its full `<BaseType>/<UUID>` ID, so the share 
 
 ```python
 # Share one of your Data Types with everyone in a group
-share = fulcra.create_datashare(
+share = fulcra.shares.create(
     datashare_name="Project decisions",
     fulcra_data_types=["Event/642f37c8-67aa-4758-8cc9-9368b47dd766"],
     allowed_group_ids=[group_id],
 )
 
 # Stop sharing with every group, leaving individual recipients untouched
-fulcra.update_datashare(
+fulcra.shares.update(
     datashare_id=share["datashare"]["datashare_id"],
     allowed_group_ids=[],
 )
 ```
 
-`update_datashare` changes only the fields you pass and leaves everything else alone, so there's no need to fetch the share first. Passing an empty list for `allowed_user_ids` or `allowed_group_ids` removes all of that kind of grant; the two are independent, so changing one never disturbs the other. `time_start` and `time_end` accept an explicit `None`, which makes that end of the range open.
+`shares.update` changes only the fields you pass and leaves everything else alone, so there's no need to fetch the share first. Passing an empty list for `allowed_user_ids` or `allowed_group_ids` removes all of that kind of grant; the two are independent, so changing one never disturbs the other. `time_start` and `time_end` accept an explicit `None`, which makes that end of the range open.
 
 ### CLI
 
@@ -244,7 +245,7 @@ fulcra share update <SHARE-UUID> --no-group-id     # stop sharing with every gro
 
 ### Receiving data through a group
 
-`get_shared_datasets()` / `fulcra share list-incoming` return one entry per *grant*, and `grant_type` says where each comes from:
+`fulcra.shares.list_incoming()` / `fulcra share list-incoming` return one entry per *grant*, and `grant_type` says where each comes from:
 
 - `self` — your own data. Always the first entry, and the only one with a null `grant_id` and `datashare_id`. The CLI hides it.
 - `user` — a share granted to you directly.
@@ -252,14 +253,14 @@ fulcra share update <SHARE-UUID> --no-group-id     # stop sharing with every gro
 
 Because the two kinds of grant are independent, someone holding both on the same share gets **two** entries with the same `datashare_id`, differing in `grant_type`. The sharer is `sharing_fulcra_userid`.
 
-To give up access, pass a grant's `grant_id` to `delete_dataset_permission()` / `fulcra share leave`. You may remove a `user` grant addressed to you. A `group` grant confers access on everyone in the group, so only the person who created the share can remove it — to give up *your* access, leave the group (`leave_group()` / `fulcra group leave`).
+To give up access, pass a grant's `grant_id` to `fulcra.shares.leave()` / `fulcra share leave`. You may remove a `user` grant addressed to you. A `group` grant confers access on everyone in the group, so only the person who created the share can remove it — to give up *your* access, leave the group (`fulcra.groups.leave()` / `fulcra group leave`).
 
 ### Checking what you may read
 
 Before querying someone else's data, ask what they actually share with you, rather than discovering the limits by being denied:
 
 ```python
-allowed = fulcra.list_shared_data_types(
+allowed = fulcra.shares.shared_data_types(
     user_id, start_time="2026-08-01T00:00:00Z", end_time="2026-08-08T00:00:00Z"
 )
 # {'all_data_types': False, 'fulcra_data_types': ['Event/642f37c8-67aa-4758-8cc9-9368b47dd766']}

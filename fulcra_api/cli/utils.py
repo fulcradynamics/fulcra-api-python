@@ -196,7 +196,7 @@ def resolve_data_type(
         api_version = ctx.params.get(api_version_param) if api_version_param else None
 
         try:
-            resolved = fulcra_api.resolve_data_type(
+            resolved = fulcra_api.catalog.resolve(
                 value, api_version=api_version, fulcra_userid=user_id
             )
         except (ValueError, FulcraHTTPError) as exc:
@@ -441,7 +441,7 @@ def valid_share_types(fulcra_api: FulcraAPI, share_types: list[str]) -> list[str
 
     share_types = sorted(set(share_types))
     try:
-        catalog = fulcra_api.v1_catalog(fulcra_userid=fulcra_api.get_fulcra_userid())
+        catalog = fulcra_api.catalog.list(fulcra_userid=fulcra_api.get_fulcra_userid())
         valid_data_type_ids = {item["id"] for item in catalog}
 
         # TEMPORARY: Allow "calendars" and "calendar_events" even though they're not

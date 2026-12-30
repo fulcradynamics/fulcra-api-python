@@ -13,6 +13,8 @@ delegate to it.
 
 from datetime import datetime
 
+from typing_extensions import deprecated
+
 from fulcra_api.client._records import (  # noqa: F401
     RecordValidationError,
     SchemaNotFoundError,
@@ -20,6 +22,9 @@ from fulcra_api.client._records import (  # noqa: F401
 )
 
 
+@deprecated(
+    "fulcra_api.records.get_records() is deprecated; use client.records.get() instead."
+)
 def get_records(
     source,
     data_type: dict,
@@ -29,12 +34,18 @@ def get_records(
     latest: bool = False,
 ) -> list[dict]:
     """
+    Deprecated:
+        Use `client.records.get()` instead.
+
     Fetch records for one resolved catalog entry, through a `FulcraAPI` or a
     `FulcraGroupParticipant`. Same as ``source.records.get(...)``.
     """
     return source.records.get(data_type, start_time, end_time, latest=latest)
 
 
+@deprecated(
+    "fulcra_api.records.record() is deprecated; use client.records.record() instead."
+)
 def record(
     source,
     data_type: dict,
@@ -46,6 +57,9 @@ def record(
     delivery: str | None = None,
 ) -> dict:
     """
+    Deprecated:
+        Use `client.records.record()` instead.
+
     Record records of one resolved catalog entry through a `FulcraAPI`.
     Same as ``source.records.record(...)``.
     """

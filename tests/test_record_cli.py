@@ -18,7 +18,7 @@ def _client(entry, schema=None):
     """
     client = offline_client()
     client.get_fulcra_userid = lambda: "me"
-    client.resolve_data_type = lambda *a, **k: [entry]
+    client.catalog.resolve = lambda *a, **k: [entry]
     backend = fake_backend(client)
     backend.default_schema = schema if schema is not None else {}
     return client, backend.sent
@@ -84,7 +84,7 @@ def test_plain_type_records_go_to_the_type():
 
 def test_empty_data_type_is_rejected_before_anything_is_sent():
     client, sent = _client(_entry("Event", "v1", "event"))
-    client.resolve_data_type = lambda *a, **k: pytest.fail("looked up an empty type")
+    client.catalog.resolve = lambda *a, **k: pytest.fail("looked up an empty type")
 
     result = CliRunner().invoke(record, [""], obj=client, input='{"mood": "calm"}')
 

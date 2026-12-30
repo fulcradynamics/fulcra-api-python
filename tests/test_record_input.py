@@ -65,7 +65,7 @@ def test_long_values_are_shortened_in_the_error():
 def _client():
     client = offline_client()
     client.get_fulcra_userid = lambda: "me"
-    client.resolve_data_type = lambda *a, **k: [
+    client.catalog.resolve = lambda *a, **k: [
         {
             "id": TYPE_ID,
             "api_version": "v1",
