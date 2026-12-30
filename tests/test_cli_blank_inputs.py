@@ -21,7 +21,7 @@ from fulcra_api.cli.tags import tag
 from fulcra_api.cli.utils import error_message, reject_blank, valid_user_id
 from fulcra_api.exceptions import FulcraAPIError
 
-from .conftest import offline_client
+from .conftest import fake_backend, offline_client
 
 BLANKS = ["", "   "]
 
@@ -117,7 +117,7 @@ def test_relative_range_in_the_future_is_refused():
 
 def test_valid_and_empty_windows_still_run():
     client = _resolving_client()
-    client.fulcra_v1_records = lambda query, fulcra_userid=None: b""
+    fake_backend(client)  # answers record queries with no records
     now = datetime.now(timezone.utc).replace(microsecond=0)
     for args in (
         [(now - timedelta(days=1)).isoformat(), now.isoformat()],

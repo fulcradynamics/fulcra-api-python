@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, List, Optional, Union
 
 from ._access import FulcraDataAccessMixin
+from ._records import RecordsReader
 
 if TYPE_CHECKING:
     from ._sync import FulcraAPI
@@ -108,6 +109,26 @@ class FulcraGroupParticipant(FulcraDataAccessMixin):
         participant's shared data.
         """
         return self.client.fulcra_v1alpha1_api_path(path, self._v1_group_params(params))
+
+    # --- how the shared steps (see `_transport`) read through a participant
+
+    # The group endpoints don't serve v1 records.
+    _supports_v1_records = False
+
+    def _run(self, steps):
+        return self.client._run(steps)
+
+    def _owner_scope(self, data_type: dict) -> None:
+        # Already scoped to the participant: never send a fulcra_userid.
+        return None
+
+    def _v1alpha1_query(self, params: Optional[dict]) -> dict:
+        return self._v1_group_params(params)
+
+    @property
+    def records(self) -> RecordsReader[FulcraGroupParticipant]:
+        """The participant's shared records (read only)."""
+        return RecordsReader(self)
 
     def get_metadata(self) -> dict:
         """

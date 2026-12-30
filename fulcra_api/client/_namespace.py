@@ -1,0 +1,101 @@
+"""
+Namespaces: the client's methods, grouped by what they're about
+(``client.records``, ...), and written once for both clients.
+
+A namespace's method is written as `Steps` (see `_transport`) and decorated
+with `operation`. Calling it runs the steps on the namespace's client, so
+the same class serves `FulcraAPI` and `AsyncFulcraAPI`, and type checkers
+see the right result for each::
+
+    class Records(Namespace[C]):
+        @operation
+        def get(self, data_type: dict) -> Steps[list[dict]]:
+            response = yield Request(...)
+            return parse(response)
+
+    FulcraAPI().records.get(entry)             # list[dict]
+    await AsyncFulcraAPI().records.get(entry)  # list[dict]
+
+To reuse another operation's steps inside one, call them through the class:
+``yield from Records.validate.steps(self, ...)``.
+
+A namespace is declared once, on `FulcraAPIBase`, as a plain ``property``
+returning ``Records[Self]`` (with `functools.cached_property`, pyright
+loses the type).
+"""
+
+from __future__ import annotations
+
+import functools
+import inspect
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Callable,
+    Concatenate,
+    Coroutine,
+    Generic,
+    ParamSpec,
+    TypeVar,
+    overload,
+)
+
+from ._transport import Steps
+
+if TYPE_CHECKING:
+    from ._async import AsyncFulcraAPI
+    from ._group_participant import FulcraGroupParticipant
+    from ._sync import FulcraAPI
+
+_T = TypeVar("_T")
+_P = ParamSpec("_P")
+# The client a namespace runs on. A group participant counts: it runs steps
+# on its own client, scoped to the participant's shared data.
+C = TypeVar("C")
+
+
+class Namespace(Generic[C]):
+    """A group of API methods, run on `_client`'s `_run`."""
+
+    def __init__(self, client: C):
+        self._client = client
+
+
+class operation(Generic[_P, _T]):
+    """A namespace's method, written once as `Steps`, that runs on the
+    namespace's client: blocking on `FulcraAPI` (or a group participant),
+    a coroutine on `AsyncFulcraAPI`."""
+
+    def __init__(self, steps: Callable[Concatenate[Any, _P], Steps[_T]]):
+        self.steps = steps
+        self.__doc__ = steps.__doc__
+        self.__name__ = steps.__name__
+        self.__wrapped__ = steps
+
+    @overload
+    def __get__(self, obj: None, owner: type) -> operation[_P, _T]: ...
+    @overload
+    def __get__(self, obj: Namespace[FulcraAPI], owner: type) -> Callable[_P, _T]: ...
+    @overload
+    def __get__(
+        self, obj: Namespace[FulcraGroupParticipant], owner: type
+    ) -> Callable[_P, _T]: ...
+    @overload
+    def __get__(
+        self, obj: Namespace[AsyncFulcraAPI], owner: type
+    ) -> Callable[_P, Coroutine[Any, Any, _T]]: ...
+    def __get__(self, obj: Any, owner: Any = None) -> Any:
+        if obj is None:
+            return self
+        steps = self.steps
+
+        @functools.wraps(steps)
+        def run(*args: Any, **kwargs: Any) -> Any:
+            return obj._client._run(steps(obj, *args, **kwargs))
+
+        # What help() shows: the parameters after self.
+        signature = inspect.signature(steps)
+        run.__signature__ = signature.replace(
+            parameters=list(signature.parameters.values())[1:]
+        )
+        return run

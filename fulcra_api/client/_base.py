@@ -12,7 +12,7 @@ import base64
 import datetime
 import json
 import urllib.parse
-from typing import TYPE_CHECKING, Any, Callable, Optional, TypeVar
+from typing import TYPE_CHECKING, Any, Callable, Optional, Self, TypeVar
 
 import httpx
 
@@ -27,6 +27,7 @@ from ._common import (
     REFRESH_LEEWAY,
     UPLOAD_TIMEOUT,
 )
+from ._records import Records
 from ._transport import PreparedRequest, Request, Steps, Upload, encode_body
 
 if TYPE_CHECKING:
@@ -297,6 +298,29 @@ class FulcraAPIBase(abc.ABC):
     @abc.abstractmethod
     def _run(self, steps: Steps[_T]) -> Any:
         """Perform an API method's steps and return (or await to) its result."""
+
+    # --- namespaces (see `_namespace`)
+
+    @property
+    def records(self) -> Records[Self]:
+        """Fetching, validating and recording records."""
+        return Records(self)
+
+    # --- whose data a query reads
+
+    # Whether v1 records can be read through this source.
+    _supports_v1_records = True
+
+    def _owner_scope(self, data_type: dict) -> Optional[str]:
+        """The user id to scope a query of `data_type` (a catalog entry) to:
+        its owner when that isn't the authenticated user, else None."""
+        if self.get_fulcra_userid() != data_type["fulcra_userid"]:
+            return data_type["fulcra_userid"]
+        return None
+
+    def _v1alpha1_query(self, params: Optional[dict]) -> Optional[dict]:
+        """The query parameters of a v1alpha1 data request."""
+        return params
 
     # --- preparing requests
 

@@ -8,7 +8,7 @@ from click.testing import CliRunner
 
 from fulcra_api.cli.record import delete_records, parse_records, record
 
-from .conftest import offline_client
+from .conftest import fake_backend, offline_client
 
 TYPE_ID = "Event/3982a39a-ed7b-444b-b54d-90134ac46309"
 ID_A = "43775c1c-4c79-45a5-9370-535719f17233"
@@ -74,15 +74,8 @@ def _client():
             "recordable": True,
         }
     ]
-    client.validate_records = lambda *a, **k: []
-    sent = {}
-
-    def fake_record(data_type, records, api_version, delivery=None):
-        sent.update(data_type=data_type, records=records, delivery=delivery)
-        return {"upload_id": "upload-1"}
-
-    client.record_data_type = fake_record
-    return client, sent
+    # serves a schema that accepts any record, and captures the upload
+    return client, fake_backend(client).sent
 
 
 def test_record_takes_an_object_written_over_several_lines():

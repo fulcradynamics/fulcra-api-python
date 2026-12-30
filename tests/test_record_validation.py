@@ -12,7 +12,7 @@ from fulcra_api.record_validation import (
     strict_schema,
 )
 
-from .conftest import offline_client
+from .conftest import fake_backend, offline_client
 
 # --- the date-time grammar, per API version ---------------------------------
 
@@ -143,23 +143,20 @@ START = "2026-09-25T12:00:00Z"
 
 
 def _client(schema=EVENT_SCHEMA):
+    """An offline client whose fake backend serves `schema` for every type."""
     client = offline_client()
-    seen = {}
-
-    def fake_schema(data_type, api_version):
-        seen.update(data_type=data_type, api_version=api_version)
-        return schema
-
-    client.v1_catalog_schema = fake_schema
-    return client, seen
+    backend = fake_backend(client)
+    backend.default_schema = schema
+    return client, backend
 
 
 def test_valid_records_have_no_errors():
-    client, seen = _client()
+    client, backend = _client()
     records = [{"start_time": START, "mood": "calm", "details": {"x": 1}}]
 
     assert client.validate_records("Event/abc", records, "v1") == []
-    assert seen == {"data_type": "Event/abc", "api_version": "v1"}
+    [request] = backend.requests
+    assert request.url.path == "/data/v1/catalog/Event/abc/v1/schema"
 
 
 def test_undeclared_fields_are_refused_by_default():
