@@ -302,3 +302,15 @@ def test_a_timeout_reading_a_refused_async_downloads_body_is_released():
     with pytest.raises(FulcraTimeoutError):
         _download_answered_with(500, body)
     assert body.closed
+
+
+def test_dataframe_methods_are_sync_only():
+    """The async client returns plain data: each DataFrame method's `_rows`
+    counterpart is there instead."""
+    from fulcra_api.client import FulcraDataFrameMixin
+
+    api = AsyncFulcraAPI()
+    for name in ("metric_time_series", "sleep_cycles", "sleep_stages", "sleep_agg"):
+        assert name in vars(FulcraDataFrameMixin)
+        assert not hasattr(api, name)
+        assert hasattr(api, f"{name}_rows")

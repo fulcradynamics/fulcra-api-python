@@ -4,14 +4,14 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, List, Optional, Union
 
-from ._access import FulcraDataAccessMixin
+from ._access import FulcraDataFrameMixin
 from ._records import RecordsReader
 
 if TYPE_CHECKING:
     from ._sync import FulcraAPI
 
 
-class FulcraGroupParticipant(FulcraDataAccessMixin):
+class FulcraGroupParticipant(FulcraDataFrameMixin):
     """
     Accessor for the data that a group participant shares with the group
     owner.

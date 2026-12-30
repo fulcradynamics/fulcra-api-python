@@ -12,7 +12,17 @@ import base64
 import datetime
 import json
 import urllib.parse
-from typing import TYPE_CHECKING, Any, Callable, Dict, Optional, Self, TypeVar
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Callable,
+    Dict,
+    List,
+    Optional,
+    Self,
+    TypeVar,
+    Union,
+)
 
 import httpx
 
@@ -361,6 +371,127 @@ class FulcraAPIBase(abc.ABC):
     def webhooks(self) -> Webhooks[Self]:
         """The user's webhook subscriptions."""
         return Webhooks(self)
+
+    # --- calendars
+
+    @operation
+    def calendars(
+        self,
+        fulcra_userid: Optional[str] = None,
+    ) -> Steps[List[Dict]]:
+        """
+        Retrieve the list of calendars available in your data store.
+
+        To request the calendars from another user's store, pass their user
+        ID as the `fulcra_userid` parameter.
+
+        Requires an authorized access token.
+
+        Params:
+            fulcra_userid: When present, specifies the Fulcra user ID to request data for.
+
+        Returns:
+            A list of dicts, each of which represents a calendar.
+
+        Examples:
+            To retrieve all calendars from your data store:
+
+            >>> calendars = fulcra.calendars()
+            >>>
+
+            To inspect the details of a calendar:
+
+            >>> calendars[0]
+            {'calendar_id': '02b761da-46d0-4074-a9c8-406fd0de3adf', 'calendar_name':
+            'Birthdays', 'calendar_color':
+            '[0.5098039507865906,0.5843137502670288,0.686274528503418,1.0]',
+            'calendar_source_id': '03da9f61-7b58-4021-8f40-a93548258faf',
+            'calendar_source_name': 'Other', 'fulcra_source': 'apple_calendar'}
+
+
+        """
+        if fulcra_userid is None:
+            fulcra_userid = self.get_fulcra_userid()
+        response = yield Request(f"/data/v0/{fulcra_userid}/calendars")
+        return json.loads(response.content)
+
+    @operation
+    def calendar_events(
+        self,
+        start_time: Union[str, datetime.datetime],
+        end_time: Union[str, datetime.datetime],
+        calendar_ids: Optional[List[str]] = None,
+        fulcra_userid: Optional[str] = None,
+    ) -> Steps[List[Dict]]:
+        """
+        Retrieve the list of calendar events that occur (at least partially) during the
+        specified time range.
+
+        To request events from another user's store, pass their user
+        ID as the `fulcra_userid` parameter.
+
+        Requires an authorized access token.
+
+        Params:
+            start_time: The start of the time range (inclusive), as an ISO 8601 string or `datetime` object.
+            end_time: The end of the range (exclusive), as an ISO 8601 string or `datetime` object.
+            calendar_ids:
+                If included, the query results are limited to events that
+                are on the specified calendars.
+            fulcra_userid: When present, specifies the Fulcra user ID to request data for.
+
+        Returns:
+            A list of dicts, each of which contains the data from a calendar event.
+
+        Examples:
+            To retrieve all calendar events that span a given range of time:
+
+            >>> cal_events = fulcra.calendar_events(
+            ...     start_time = "2023-09-24 07:00:00.000Z",
+            ...     end_time = "2023-09-25 07:00:00.000Z",
+            ...     calendar_ids=["01fb4138-db27-4792-867d-5cfbdc720165"]
+            ... )
+
+            To inspect the details of an event:
+            >>> cal_events[0]
+            {'calendar_event_id': 'c409a249-24cd-4c19-b763-3683cc21b9f8',
+            'calendar_id': '01fb4138-db27-4792-867d-5cfbdc720165', 'start_date':
+            '2023-09-24T20:10:00Z', 'end_date': '2023-09-24T21:10:00Z',
+            'allow_new_time_proposals': None, 'alarms':
+            ['19b7692e-7434-44be-a5ba-c8dfa338deb6'], 'availability': 'free',
+            'calendar_item_external_identifier':
+            '7kukuqrfedlm2f9tfbe684r6cqpk9mrk0aqdeoan7jdbr93e7963lagn9uq6pdsbac40',
+            'calendar_item_identifier': '22153B27-4BEE-480C-9627-F2EABC698103',
+            'event_identifier':
+            'EC9D6240-04A7-4869-9D2E-1A7648EA7732:7kukuqrfedlm2f9tfbe684r6cqpk9mrk0aqdeoan7jdbr93e7963lagn9uq6pdsbac40',
+            'creation_date': '2023-09-16T23:27:22Z', 'has_alarms': True,
+            'has_attendees': True, 'has_notes': True, 'has_recurrence_rules':
+            False, 'is_all_day': False, 'is_detached': False, 'last_modified_date':
+            '2023-09-16T23:27:26Z', 'location': 'PETCO Park', 'notes':
+            'This event was created from an email you received in Gmail.',
+            'occurrence_date': '2023-09-24T20:10:00Z', 'organizer':
+            '22381502-0af3-487a-820c-e22aa4cae201', 'recurrence_rules': None,
+            'status': 'confirmed', 'geolocation': None, 'time_zone':
+            'America/Los_Angeles (fixed)', 'title':
+            'St. Louis Cardinals at San Diego Padres', 'url': None,
+            'extras': {}, 'participants': [{'is_current_user': True,
+            'participant_role': 'required', 'participant_type': 'person',
+            'participant_status': 'accepted', 'url': 'mailto:cstone@gmail.com',
+            'contact_id': '00900185-b290-4f1c-860d-e4433024a943',
+            'name': 'cstone@gmail.com'}]}
+        """
+        params = {
+            "start_time": start_time,
+            "end_time": end_time,
+        }
+        if calendar_ids is not None:
+            params["calendar_ids"] = calendar_ids
+        if fulcra_userid is None:
+            fulcra_userid = self.get_fulcra_userid()
+        response = yield Request(
+            f"/data/v0/{fulcra_userid}/calendar_events", query=params
+        )
+        return json.loads(response.content)
 
     # --- what changed
 
