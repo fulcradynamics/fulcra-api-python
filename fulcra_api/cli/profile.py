@@ -3,7 +3,7 @@ import json
 import click
 
 from fulcra_api.core import FulcraAPI
-from fulcra_api.exceptions import FulcraHTTPError
+from fulcra_api.exceptions import FulcraAPIError, FulcraHTTPError
 
 from .utils import (
     clean_handle,
@@ -60,3 +60,50 @@ def show(fulcra_api: FulcraAPI, user: str | None):
     if not found:
         raise click.ClickException(f"No Fulcra user found for {user!r}")
     click.echo(json.dumps(found[0]))
+
+
+@profile.command("update", short_help="Update your profile")
+@click.option(
+    "--handle",
+    type=str,
+    callback=reject_blank,
+    help="Your new handle: 3 to 31 lowercase letters and digits, with single "
+    "hyphens allowed between them.",
+)
+@click.option(
+    "--no-handle", is_flag=True, default=False, help="Remove your current handle."
+)
+@pass_fulcra_api
+@requires_auth
+def update(fulcra_api: FulcraAPI, handle: str | None, no_handle: bool):
+    """
+    Update your profile, and print it as it now is.
+
+    A handle is a unique name other Fulcra users can find you by, and use
+    instead of your user ID.
+
+    Examples:
+
+    \b
+    Set or change your handle:
+    fulcra profile update --handle alice
+
+    \b
+    Remove your handle:
+    fulcra profile update --no-handle
+    """
+    if (handle is None) == (not no_handle):
+        raise click.UsageError("Specify either --handle or --no-handle")
+
+    try:
+        result = fulcra_api.user.update_profile(handle=handle)
+    except FulcraHTTPError as exc:
+        if isinstance(exc, FulcraAPIError) and exc.status_code == 409:
+            raise click.ClickException(
+                f"The handle {handle!r} is already taken"
+            ) from exc
+        raise click.ClickException(
+            f"Failed to update profile: {error_message(exc)}"
+        ) from exc
+
+    click.echo(json.dumps(result))

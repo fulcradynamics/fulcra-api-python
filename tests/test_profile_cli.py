@@ -2,6 +2,7 @@
 
 import json
 
+import httpx
 import pytest
 from click.testing import CliRunner
 
@@ -83,3 +84,67 @@ def test_show_refuses_a_blank_user_rather_than_showing_your_own():
     result = _run(offline_client(), "show", "")
     assert result.exit_code == 2
     assert "can't be empty" in result.output
+
+
+# --- update -----------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "args, handle",
+    [
+        (["--handle", "greg"], "greg"),
+        (["--no-handle"], None),
+        # Sent as typed, for the server to refuse, rather than claiming a
+        # name other than the one asked for.
+        (["--handle", "@Greg"], "@Greg"),
+    ],
+)
+def test_update_handle(args, handle):
+    client = offline_client()
+    saved = {"fulcra_userid": ME, "handle": handle}
+    sent = capture_request(client, json.dumps(saved).encode())
+
+    result = _run(client, "update", *args)
+
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.output) == saved
+    assert (sent["method"], sent["path"]) == ("POST", "/user/v1/profile")
+    assert sent["data"] == {"handle": handle}
+
+
+@pytest.mark.parametrize(
+    "args, message",
+    [
+        ([], "Specify either --handle or --no-handle"),
+        (["--handle", "greg", "--no-handle"], "Specify either --handle or --no-handle"),
+        (["--handle", ""], "can't be empty"),
+    ],
+    ids=["neither", "both", "blank"],
+)
+def test_update_refuses_unclear_options(args, message):
+    result = _run(offline_client(), "update", *args)
+    assert result.exit_code == 2
+    assert message in result.output
+
+
+@pytest.mark.parametrize(
+    "status, detail, message",
+    [
+        (409, "Handle not available", "The handle 'greg' is already taken"),
+        (
+            422,
+            [{"msg": "String should match pattern"}],
+            "Failed to update profile: HTTP 422: String should match pattern",
+        ),
+    ],
+)
+def test_update_errors(status, detail, message):
+    transport = httpx.MockTransport(
+        lambda request: httpx.Response(status, json={"detail": detail})
+    )
+    client = offline_client(http_client=httpx.Client(transport=transport))
+
+    result = _run(client, "update", "--handle", "greg")
+
+    assert result.exit_code == 1
+    assert message in result.output
