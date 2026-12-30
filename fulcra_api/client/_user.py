@@ -1,7 +1,7 @@
 """The authenticated user: ``client.user``."""
 
 import json
-from typing import Dict, Optional
+from typing import Dict, List, Optional
 
 from ._common import UNSET
 from ._namespace import C, Namespace, operation
@@ -66,4 +66,35 @@ class User(Namespace[C]):
         if handle is not UNSET:
             profile["handle"] = handle
         response = yield Request("/user/v1/profile", method="POST", data=profile)
+        return json.loads(response.content)
+
+    @operation
+    def lookup(
+        self,
+        *,
+        fulcra_userids: Optional[List[str]] = None,
+        handles: Optional[List[str]] = None,
+    ) -> Steps[List[dict]]:
+        """
+        Look up users by user ID, by handle, or both.
+
+        Any user can be looked up, whether or not they share data with you.
+
+        Args:
+            fulcra_userids: The user IDs to look up (at most 100)
+            handles: The handles to look up (at most 100). They must match
+                exactly: handles are lowercase, with no leading "@".
+
+        Returns:
+            One dict for each user found, with their `fulcra_userid` and
+            `handle` (None if they have none). They aren't in the order you
+            asked for, and users who weren't found are left out.
+
+        Examples:
+
+                >>> fulcra_client.user.lookup(handles=["alice"])
+                [{'fulcra_userid': 'a24a9667-c2c6-4bbf-9a0f-4bef0afcb521', 'handle': 'alice'}]
+        """
+        body = {"fulcra_userids": fulcra_userids or [], "handles": handles or []}
+        response = yield Request("/user/v1/lookup", method="POST", data=body)
         return json.loads(response.content)

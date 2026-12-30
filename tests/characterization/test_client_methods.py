@@ -989,6 +989,42 @@ BOTH_CLIENT_CASES = [
         lambda api: api.user.update_profile(handle=None),
         [("POST", "/user/v1/profile", {"fulcra_userid": USER_ID, "handle": None})],
     ),
+    Case(
+        "lookup_users_by_id",
+        lambda api: api.user.lookup(fulcra_userids=[OTHER_USER_ID]),
+        [
+            (
+                "POST",
+                "/user/v1/lookup",
+                [{"fulcra_userid": OTHER_USER_ID, "handle": None}],
+            )
+        ],
+    ),
+    Case(
+        "lookup_users_by_handle",
+        lambda api: api.user.lookup(handles=["alice", "nobody"]),
+        [
+            (
+                "POST",
+                "/user/v1/lookup",
+                [{"fulcra_userid": OTHER_USER_ID, "handle": "alice"}],
+            )
+        ],
+    ),
+    Case(
+        "lookup_users_by_id_and_handle",
+        lambda api: api.user.lookup(fulcra_userids=[USER_ID], handles=["alice"]),
+        [
+            (
+                "POST",
+                "/user/v1/lookup",
+                [
+                    {"fulcra_userid": USER_ID, "handle": None},
+                    {"fulcra_userid": OTHER_USER_ID, "handle": "alice"},
+                ],
+            )
+        ],
+    ),
 ]
 
 
