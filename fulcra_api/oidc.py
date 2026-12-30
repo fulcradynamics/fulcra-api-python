@@ -4,7 +4,7 @@ import datetime
 import time
 import urllib.parse
 from dataclasses import dataclass, field
-from typing import Callable, Optional, Tuple
+from typing import Callable, Generator, Optional, Tuple, Union
 
 import httpx
 
@@ -283,13 +283,40 @@ class FulcraOIDCProvider:
             FulcraReauthRequired: Auth0 rejected the refresh token.
             FulcraAuthUnavailable: Auth0 couldn't be reached or kept failing.
         """
+        steps = self.refresh_steps(credentials)
+        result: Optional[FulcraCredentials] = None
+        error: Optional[Exception] = None
+        while True:
+            try:
+                step = steps.throw(error) if error is not None else steps.send(result)
+            except StopIteration as done:
+                return done.value
+            result, error = None, None
+            if isinstance(step, Sleep):
+                time.sleep(step.seconds)
+                continue
+            try:
+                result = self.get_token(step.grant_type, step.payload)
+            except Exception as exc:
+                error = exc
 
+    def refresh_steps(
+        self, credentials: FulcraCredentials
+    ) -> Generator[
+        Union["TokenGrant", "Sleep"], Optional[FulcraCredentials], FulcraCredentials
+    ]:
+        """
+        The steps of a refresh, with its retry policy, for a client to perform.
+
+        Yields a `TokenGrant` (perform it and send back the credentials, or
+        throw in its error) or a `Sleep`, and returns the new credentials.
+        """
         payload = self.refresh_payload(credentials)
 
         delay = REFRESH_RETRY_DELAY
         for attempt in range(REFRESH_ATTEMPTS):
             try:
-                return self.get_token("refresh_token", payload)
+                return (yield TokenGrant("refresh_token", payload))
             except Exception as exc:
                 # FulcraRequestError, timeouts, and malformed responses are
                 # worth retrying; Auth0 rejecting the refresh token isn't.
@@ -297,11 +324,26 @@ class FulcraOIDCProvider:
                     raise FulcraReauthRequired(_token_error(exc)) from exc
                 error: Exception = exc
             if attempt + 1 < REFRESH_ATTEMPTS:
-                time.sleep(delay)
+                yield Sleep(delay)
                 delay *= 2
         raise FulcraAuthUnavailable(
             f"could not reach the Fulcra login service to refresh the access token: {error}"
         ) from error
+
+
+@dataclass(frozen=True)
+class TokenGrant:
+    """A request to /oauth/token (see `FulcraOIDCProvider.get_token`)."""
+
+    grant_type: str
+    payload: dict
+
+
+@dataclass(frozen=True)
+class Sleep:
+    """Wait before the next step."""
+
+    seconds: float
 
 
 def _token_error(exc: FulcraAPIError) -> str:

@@ -110,7 +110,7 @@ class FulcraAPIBase(abc.ABC):
             scope=oidc_scope or FULCRA_OIDC_SCOPE,
             audience=oidc_audience or FULCRA_OIDC_AUDIENCE,
             user_agent=self.user_agent,
-            http_client=self.http_client,
+            http_client=self._oidc_http_client(),
         )
 
         self.fulcra_credentials = credentials
@@ -289,6 +289,10 @@ class FulcraAPIBase(abc.ABC):
     @abc.abstractmethod
     def _default_http_client(self) -> Any:
         """The HTTP client to use when none is passed to the constructor."""
+
+    def _oidc_http_client(self) -> httpx.Client:
+        """The blocking HTTP client for `self.oidc`'s login methods."""
+        return self.http_client
 
     @abc.abstractmethod
     def _run(self, steps: Steps[_T]) -> Any:

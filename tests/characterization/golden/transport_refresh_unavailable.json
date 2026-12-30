@@ -1,0 +1,96 @@
+{
+  "raises": {
+    "message": "could not reach the Fulcra login service to refresh the access token: HTTP 503: Service Unavailable",
+    "type": "FulcraAuthUnavailable"
+  },
+  "requests": [
+    {
+      "body": {
+        "form": [
+          [
+            "client_id",
+            "test-client-id"
+          ],
+          [
+            "grant_type",
+            "refresh_token"
+          ],
+          [
+            "refresh_token",
+            "refresh-1"
+          ],
+          [
+            "scope",
+            "openid offline_access"
+          ]
+        ]
+      },
+      "headers": {
+        "content-type": "application/x-www-form-urlencoded",
+        "user-agent": "<client user agent>"
+      },
+      "method": "POST",
+      "url": "https://fulcra.us.auth0.com/oauth/token"
+    },
+    {
+      "body": {
+        "form": [
+          [
+            "client_id",
+            "test-client-id"
+          ],
+          [
+            "grant_type",
+            "refresh_token"
+          ],
+          [
+            "refresh_token",
+            "refresh-1"
+          ],
+          [
+            "scope",
+            "openid offline_access"
+          ]
+        ]
+      },
+      "headers": {
+        "content-type": "application/x-www-form-urlencoded",
+        "user-agent": "<client user agent>"
+      },
+      "method": "POST",
+      "url": "https://fulcra.us.auth0.com/oauth/token"
+    },
+    {
+      "body": {
+        "form": [
+          [
+            "client_id",
+            "test-client-id"
+          ],
+          [
+            "grant_type",
+            "refresh_token"
+          ],
+          [
+            "refresh_token",
+            "refresh-1"
+          ],
+          [
+            "scope",
+            "openid offline_access"
+          ]
+        ]
+      },
+      "headers": {
+        "content-type": "application/x-www-form-urlencoded",
+        "user-agent": "<client user agent>"
+      },
+      "method": "POST",
+      "url": "https://fulcra.us.auth0.com/oauth/token"
+    }
+  ],
+  "sleeps": [
+    2.0,
+    4.0
+  ]
+}
