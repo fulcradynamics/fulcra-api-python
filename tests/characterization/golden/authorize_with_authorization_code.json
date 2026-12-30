@@ -1,0 +1,36 @@
+{
+  "requests": [
+    {
+      "body": {
+        "form": [
+          [
+            "client_id",
+            "test-client-id"
+          ],
+          [
+            "code",
+            "code-1"
+          ],
+          [
+            "grant_type",
+            "authorization_code"
+          ],
+          [
+            "redirect_uri",
+            "https://example.com/callback"
+          ]
+        ]
+      },
+      "headers": {
+        "content-type": "application/x-www-form-urlencoded",
+        "user-agent": "<client user agent>"
+      },
+      "method": "POST",
+      "url": "https://fulcra.us.auth0.com/oauth/token"
+    }
+  ],
+  "result": [
+    "eyJhbGciOiAibm9uZSJ9.eyJleHAiOiA0MTAyNDQ0ODAwLCAiZnVsY3JhZHluYW1pY3MuY29tL3VzZXJpZCI6ICIxMTExMTExMS0xMTExLTQxMTEtODExMS0xMTExMTExMTExMTEiLCAidiI6IDJ9.sig",
+    "refresh-2"
+  ]
+}
