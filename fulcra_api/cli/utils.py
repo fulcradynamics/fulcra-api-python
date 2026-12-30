@@ -304,7 +304,7 @@ def clean_handle(value: str) -> str:
     return value.strip().removeprefix("@").lower()
 
 
-def valid_user_id(ctx: click.Context, param: click.Parameter, value):
+def resolve_user_id(ctx: click.Context, param: click.Parameter, value):
     """
     Callback for --user-id options: refuses a blank value (see reject_blank) or
     one that isn't a UUID, which every Fulcra user id is. Otherwise the server

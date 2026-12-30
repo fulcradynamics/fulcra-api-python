@@ -14,8 +14,8 @@ from .utils import (
     pass_fulcra_api,
     reject_blank,
     requires_auth,
+    resolve_user_id,
     time_range,
-    valid_user_id,
     valid_share_types,
 )
 
@@ -87,7 +87,7 @@ def list_incoming(fulcra_api: FulcraAPI):
     "--user-id",
     "user_ids",
     multiple=True,
-    callback=valid_user_id,
+    callback=resolve_user_id,
     help="User ID to share with",
 )
 @click.option(

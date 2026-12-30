@@ -20,7 +20,7 @@ from .utils import (
     pass_fulcra_api,
     reject_blank,
     requires_auth,
-    valid_user_id,
+    resolve_user_id,
 )
 
 
@@ -34,7 +34,7 @@ def file():
 @click.option(
     "--user-id",
     type=str,
-    callback=valid_user_id,
+    callback=resolve_user_id,
     default=None,
     help="Fulcra user ID of which files to fetch.",
 )
@@ -75,7 +75,7 @@ def file_list(fulcra_api: FulcraAPI, path: str, user_id: str | None):
 @click.option(
     "--user-id",
     type=str,
-    callback=valid_user_id,
+    callback=resolve_user_id,
     default=None,
     help="Fulcra user ID of which files to fetch.",
 )
@@ -129,7 +129,7 @@ def file_stat(fulcra_api: FulcraAPI, path: str, user_id: str | None):
 @click.option(
     "--user-id",
     type=str,
-    callback=valid_user_id,
+    callback=resolve_user_id,
     default=None,
     help="Fulcra user ID of which files to fetch.",
 )

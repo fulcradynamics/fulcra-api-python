@@ -19,8 +19,8 @@ from .utils import (
     requires_auth,
     resolve_data_source,
     resolve_data_type,
+    resolve_user_id,
     time_range,
-    valid_user_id,
 )
 
 
@@ -643,7 +643,7 @@ def sleep_cycles_aggregated(
 @click.option(
     "--user-id",
     type=str,
-    callback=valid_user_id,
+    callback=resolve_user_id,
     default=None,
     is_eager=True,
     help="Fulcra user ID to query data for (requires an active datashare from that user).",
@@ -772,7 +772,7 @@ def get_records(
 @click.option(
     "--user-id",
     type=str,
-    callback=valid_user_id,
+    callback=resolve_user_id,
     default=None,
     help="Fulcra user ID of which data types to fetch.",
 )
@@ -920,7 +920,7 @@ def user_info(fulcra_api: FulcraAPI):
 @click.option(
     "--user-id",
     type=str,
-    callback=valid_user_id,
+    callback=resolve_user_id,
     default=None,
     is_eager=True,
     help="Fulcra user ID to query data updates for (requires an active datashare from that user).",

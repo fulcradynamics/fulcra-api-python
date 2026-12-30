@@ -15,7 +15,7 @@ from .utils import (
     reject_blank,
     requires_auth,
     resolve_data_type,
-    valid_user_id,
+    resolve_user_id,
 )
 
 
@@ -540,7 +540,7 @@ def restore_data_type(fulcra_api: FulcraAPI, data_type: str):
 @click.option(
     "--user-id",
     type=str,
-    callback=valid_user_id,
+    callback=resolve_user_id,
     default=None,
     is_eager=True,
     help="User ID for the data type (defaults to authenticated user)",

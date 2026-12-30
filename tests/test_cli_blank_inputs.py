@@ -18,7 +18,7 @@ from fulcra_api.cli.data_types import (
 )
 from fulcra_api.cli.files import file_list
 from fulcra_api.cli.tags import tag
-from fulcra_api.cli.utils import error_message, reject_blank, valid_user_id
+from fulcra_api.cli.utils import error_message, reject_blank, resolve_user_id
 from fulcra_api.exceptions import FulcraAPIError
 
 from .conftest import fake_backend, offline_client
@@ -186,17 +186,17 @@ def test_catalog_refuses_a_blank_data_type_filter():
 USER_ID = "4f7e3d16-62a2-4c70-9511-0aae86a3de44"
 
 
-def test_valid_user_id_accepts_uuids_and_nothing_else():
+def test_user_id_accepts_uuids_and_nothing_else():
     ctx = click.Context(click.Command("c"))
     param = click.Option(["--user-id"])
-    assert valid_user_id(ctx, param, None) is None
-    assert valid_user_id(ctx, param, USER_ID) == USER_ID
-    assert valid_user_id(ctx, param, (USER_ID,)) == (USER_ID,)
+    assert resolve_user_id(ctx, param, None) is None
+    assert resolve_user_id(ctx, param, USER_ID) == USER_ID
+    assert resolve_user_id(ctx, param, (USER_ID,)) == (USER_ID,)
     for bad in ("not-a-uuid", (USER_ID, "nope")):
         with pytest.raises(click.BadParameter, match="must be a Fulcra user ID"):
-            valid_user_id(ctx, param, bad)
+            resolve_user_id(ctx, param, bad)
     with pytest.raises(click.BadParameter, match="can't be empty"):
-        valid_user_id(ctx, param, "")
+        resolve_user_id(ctx, param, "")
 
 
 def test_non_uuid_user_id_is_refused_as_itself_not_as_data_type():
