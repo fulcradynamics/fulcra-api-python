@@ -531,9 +531,12 @@ def test_records(case, kind, run_case):
     run_case(case, kind)
 
 
+# The module's functions are shims over the data_types namespace, so on the
+# async client they return its coroutines: the same cases cover both.
+@pytest.mark.parametrize("kind", ["sync", "async"])
 @pytest.mark.parametrize("case", DATA_TYPE_CASES, ids=case_ids(DATA_TYPE_CASES))
-def test_data_type_management(case, run_case):
-    run_case(case)
+def test_data_type_management(case, kind, run_case):
+    run_case(case, kind)
 
 
 @pytest.mark.parametrize("case", CONNECTION_CASES, ids=case_ids(CONNECTION_CASES))
