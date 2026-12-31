@@ -32,7 +32,9 @@ def file():
 @file.command("list", short_help="List files")
 @click.argument("path", type=str, default="/")
 @click.option(
+    "--user",
     "--user-id",
+    "user_id",
     type=str,
     callback=resolve_user_id,
     default=None,
@@ -73,7 +75,9 @@ def file_list(fulcra_api: FulcraAPI, path: str, user_id: str | None):
 @file.command("stat", short_help="Get information about a file")
 @click.argument("path", type=str)
 @click.option(
+    "--user",
     "--user-id",
+    "user_id",
     type=str,
     callback=resolve_user_id,
     default=None,
@@ -127,7 +131,9 @@ def file_stat(fulcra_api: FulcraAPI, path: str, user_id: str | None):
     "local_file", type=click.Path(allow_dash=True), required=False, default=None
 )
 @click.option(
+    "--user",
     "--user-id",
+    "user_id",
     type=str,
     callback=resolve_user_id,
     default=None,

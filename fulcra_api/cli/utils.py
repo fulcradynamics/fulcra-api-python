@@ -175,7 +175,7 @@ def resolve_data_type(
     Params:
         allow_multiple: Return every matching API version instead of raising when
             the type resolves to more than one entry. The command receives a list.
-        user_id_param: Name of a sibling parameter holding a --user-id value. That
+        user_id_param: Name of a sibling parameter holding a --user value. That
             parameter must be declared with is_eager=True so it is parsed before
             this callback runs.
         api_version_param: Name of a sibling parameter holding an --api-version
@@ -282,7 +282,7 @@ def tolerate_unencodable_output(*streams) -> None:
 def reject_blank(ctx: click.Context, param: click.Parameter, value):
     """
     Option/argument callback refusing an empty or whitespace-only value, which
-    is almost always an unset shell variable (`--user-id "$USER_ID"`). Passing
+    is almost always an unset shell variable (`--user "$USER_ID"`). Passing
     it on would quietly change the command's meaning -- an empty user id reads
     your own data, an empty filter matches everything. A value that wasn't given
     at all (None) is left alone. Handles repeatable options (tuples) too.

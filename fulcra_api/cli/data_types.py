@@ -538,7 +538,9 @@ def restore_data_type(fulcra_api: FulcraAPI, data_type: str):
     help="API version (required if data type has multiple versions)",
 )
 @click.option(
+    "--user",
     "--user-id",
+    "user_id",
     type=str,
     callback=resolve_user_id,
     default=None,

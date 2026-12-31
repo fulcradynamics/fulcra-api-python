@@ -192,7 +192,9 @@ def test_unknown_user_is_refused_as_itself_not_as_data_type():
         get_records, ["HeartRate", "1 day", "--user-id", "nobody"], obj=client
     )
     _refused(
-        result, "Invalid value for '--user-id': no Fulcra user has the handle 'nobody'"
+        result,
+        "Invalid value for '--user' / '--user-id': "
+        "no Fulcra user has the handle 'nobody'",
     )
     assert "Invalid value for 'DATA_TYPE'" not in result.output
 

@@ -137,24 +137,22 @@ def test_handle_needs_a_login():
 # --- the commands -----------------------------------------------------------
 
 
+@pytest.mark.parametrize("option", ["--user", "--user-id"])
 @pytest.mark.parametrize(
     "command, args",
     [
-        (commands.get_records, ["HeartRate", "1 day", "--user-id", "alice"]),
-        (commands.catalog, ["--user-id", "alice"]),
-        (commands.data_updates, ["1 day", "--user-id", "alice"]),
-        (
-            data_types.get_schema,
-            ["HeartRate", "--api-version", "v1", "--user-id", "alice"],
-        ),
-        (files.file_list, ["/", "--user-id", "alice"]),
-        (files.file_stat, ["/notes.md", "--user-id", "alice"]),
-        (files.file_download, ["/notes.md", "-", "--user-id", "alice"]),
+        (commands.get_records, ["HeartRate", "1 day"]),
+        (commands.catalog, []),
+        (commands.data_updates, ["1 day"]),
+        (data_types.get_schema, ["HeartRate", "--api-version", "v1"]),
+        (files.file_list, ["/"]),
+        (files.file_stat, ["/notes.md"]),
+        (files.file_download, ["/notes.md", "-"]),
     ],
     ids=lambda v: v.name if isinstance(v, click.Command) else "",
 )
-def test_reading_another_users_data_by_handle(client, server, command, args):
-    CliRunner().invoke(command, args, obj=client)
+def test_reading_another_users_data_by_handle(client, server, command, args, option):
+    CliRunner().invoke(command, [*args, option, "alice"], obj=client)
 
     assert len(server.lookups) == 1
     assert server.requests, "nothing was requested"
@@ -210,17 +208,19 @@ def test_file_share_by_handle(client, server):
 
 
 @pytest.mark.parametrize(
-    "args, user_ids",
+    "option, handle, user_ids",
     [
-        (["--add-user-id", "alice"], [ALICE, BOB]),
-        (["--remove-user-id", "bob"], []),
-        (["--set-user-id", "alice"], [ALICE]),
+        ("--add-user", "alice", [ALICE, BOB]),
+        ("--add-user-id", "alice", [ALICE, BOB]),
+        ("--remove-user", "bob", []),
+        ("--remove-user-id", "bob", []),
+        ("--set-user", "alice", [ALICE]),
+        ("--set-user-id", "alice", [ALICE]),
     ],
-    ids=["add", "remove", "set"],
 )
-def test_share_update_by_handle(client, server, args, user_ids):
+def test_share_update_by_handle(client, server, option, handle, user_ids):
     """Of a share with Bob."""
-    result = CliRunner().invoke(share, ["update", SHARE_ID, *args], obj=client)
+    result = CliRunner().invoke(share, ["update", SHARE_ID, option, handle], obj=client)
 
     assert result.exit_code == 0, result.output
     assert _body(server, "PUT") == {

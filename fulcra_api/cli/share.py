@@ -280,6 +280,7 @@ def leave(fulcra_api: FulcraAPI, grant_id: str):
     help="Replace all files or directories sharing the latest version with this list. Can be specified multiple times.",
 )
 @click.option(
+    "--add-user",
     "--add-user-id",
     "add_user_ids",
     multiple=True,
@@ -287,6 +288,7 @@ def leave(fulcra_api: FulcraAPI, grant_id: str):
     help="Add a user to share with, by user ID or handle (can be specified multiple times)",
 )
 @click.option(
+    "--remove-user",
     "--remove-user-id",
     "remove_user_ids",
     multiple=True,
@@ -294,6 +296,7 @@ def leave(fulcra_api: FulcraAPI, grant_id: str):
     help="Remove a user from the share, by user ID or handle (can be specified multiple times)",
 )
 @click.option(
+    "--set-user",
     "--set-user-id",
     "set_user_ids",
     multiple=True,
@@ -435,7 +438,7 @@ def update(
 
     \b
     Add users and remove data types in one command:
-    fulcra share update <SHARE-UUID> --add-user-id <USER-UUID> --remove-data-type StepCount
+    fulcra share update <SHARE-UUID> --add-user alice --remove-data-type StepCount
 
     \b
     Share with everyone in a group:
@@ -501,7 +504,7 @@ def update(
     # Validate mutual exclusivity for user IDs
     if set_user_ids and (add_user_ids or remove_user_ids):
         raise click.UsageError(
-            "--set-user-id cannot be used with --add-user-id or --remove-user-id"
+            "--set-user cannot be used with --add-user or --remove-user"
         )
 
     # Validate mutual exclusivity for group IDs
