@@ -310,7 +310,7 @@ def test_share_create_requires_a_recipient():
         obj=offline_client(),
     )
     assert result.exit_code != 0
-    assert "at least one --user-id or --group-id" in result.output
+    assert "at least one --to or --group-id" in result.output
 
 
 def run_share_update(args, current_share=None) -> dict:

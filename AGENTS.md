@@ -150,7 +150,7 @@ Notes:
 
 - Time ranges can be given as two ISO8601 start/end arguments or a single relative interval like `"1 week"`, `"2 days"`, or `"3h"`. Ordinary query commands accept naive absolute timestamps, localize them to the machine's local timezone, and convert them to UTC. Timestamps that define access boundaries, such as group or share start and end times, must include an explicit timezone offset.
 - Command families: the datastore (`catalog`, `data-type`, `record`, `get-records`, `delete`, `data-updates`, `metric-time-series`), files (`file`), sharing (`share`, `group`, `tag`), handles (`profile`), messages to other people's agents (`connection send`, for the connect-our-agents skill), and device data (`calendars`, `calendar-events`, `location-at-time`, `location-time-series`, `sleep-cycles`, `sleep-stages`, `apple-workouts`, ...).
-- A handle is a unique name a user can choose, such as `alice`. `fulcra profile update --handle <HANDLE>` sets the user's own (`--no-handle` removes it), and `fulcra profile show [USER]` prints a user's ID and handle, given either one. Options that take a user ID (`--user-id`, `file share --to`, ...) accept a handle too; `connection send` takes only the ID. Handles can change hands, so store user IDs rather than handles. In Python, use `fulcra.user.update_profile(handle=...)` and `fulcra.user.lookup(handles=[...], fulcra_userids=[...])`; the other methods take user IDs only.
+- A handle is a unique name a user can choose, such as `alice`. `fulcra profile update --handle <HANDLE>` sets the user's own (`--no-handle` removes it), and `fulcra profile show [USER]` prints a user's ID and handle, given either one. Options that take a user ID (`--user-id`, `--to`, ...) accept a handle too; `connection send` takes only the ID. Handles can change hands, so store user IDs rather than handles. In Python, use `fulcra.user.update_profile(handle=...)` and `fulcra.user.lookup(handles=[...], fulcra_userids=[...])`; the other methods take user IDs only.
 - `fulcra <command> --help` and `fulcra <group> <subcommand> --help` document every option. If a command or option shown here is missing, `uvx` is running an older cached version: use `uvx fulcra-api@latest`.
 - `fulcra auth print-access-token` prints the OAuth2 access token, useful for calling the REST API directly.
 
@@ -242,7 +242,7 @@ fulcra share update <SHARE-UUID> --remove-group-id <GROUP-UUID>
 fulcra share update <SHARE-UUID> --no-group-id     # stop sharing with every group
 ```
 
-`fulcra share create` needs at least one `--user-id` or `--group-id`. `fulcra share list-outgoing` shows each share's `group_permissions`.
+`fulcra share create` needs at least one `--to` (a user; `--user-id` also works) or `--group-id`. `fulcra share list-outgoing` shows each share's `group_permissions`.
 
 ### Receiving data through a group
 

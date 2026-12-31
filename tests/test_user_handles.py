@@ -168,11 +168,12 @@ def _body(server, method):
     return _decode_body(request)
 
 
-def test_share_create_by_handle(client, server):
+@pytest.mark.parametrize("option", ["--to", "--user-id"])
+def test_share_create_by_handle(client, server, option):
     result = CliRunner().invoke(
         share,
         ["create", "--name", "n", "--data-type", "HeartRate", "--no-validate"]
-        + ["--user-id", "bob", "--user-id", "@alice"],
+        + [option, "bob", option, "@alice"],
         obj=client,
     )
 
@@ -187,7 +188,7 @@ def test_share_create_with_an_unknown_handle_shares_nothing(client, server):
     result = CliRunner().invoke(
         share,
         ["create", "--name", "n", "--data-type", "HeartRate", "--no-validate"]
-        + ["--user-id", "alice", "--user-id", "alcie"],
+        + ["--to", "alice", "--to", "alcie"],
         obj=client,
     )
 

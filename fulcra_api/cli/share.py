@@ -84,6 +84,7 @@ def list_incoming(fulcra_api: FulcraAPI):
     help="File or directory to share the latest version of.",
 )
 @click.option(
+    "--to",
     "--user-id",
     "user_ids",
     multiple=True,
@@ -128,7 +129,7 @@ def create(
     """
     Create a new share to share a specific subset of your data with other users.
 
-    Recipients can be individual users (--user-id), data groups
+    Recipients can be individual users (--to), data groups
     (--group-id), or both; at least one is required.  Sharing with a group
     grants read-only access to everyone currently participating in it: members who join
     later gain access, and members who leave lose it.  You do not have to own a
@@ -138,11 +139,11 @@ def create(
 
     \b
     Share specific data types with a user:
-    fulcra share create --name "Research Study" --data-type HeartRate --data-type StepCount --user-id <USER-UUID>
+    fulcra share create --name "Research Study" --data-type HeartRate --data-type StepCount --to alice
 
     \b
     Share all data types:
-    fulcra share create --name "Full Access" --share-all --user-id <USER-UUID>
+    fulcra share create --name "Full Access" --share-all --to alice
 
     \b
     Share step counts with everyone in a group:
@@ -150,10 +151,10 @@ def create(
 
     \b
     Share all files in the /collaboration/context/ directory:
-    fulcra share create --name "Context files" --file /collaboration/context/ --user-id <USER-UUID>
+    fulcra share create --name "Context files" --file /collaboration/context/ --to alice
     """
     if not user_ids and not group_ids:
-        raise click.UsageError("Must specify at least one --user-id or --group-id")
+        raise click.UsageError("Must specify at least one --to or --group-id")
 
     # Validate data types against catalog
     share_types = list(data_types)
