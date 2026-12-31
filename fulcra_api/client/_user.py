@@ -1,11 +1,21 @@
 """The authenticated user: ``client.user``."""
 
 import json
+import uuid
 from typing import Dict, List, Optional
 
 from ._common import UNSET
 from ._namespace import C, Namespace, operation
 from ._transport import Request, Steps
+
+
+def is_uuid(value: str) -> bool:
+    """Whether `value` is a UUID, which every Fulcra user id is and no handle is."""
+    try:
+        uuid.UUID(value)
+    except ValueError:
+        return False
+    return True
 
 
 def clean_handle(value: str) -> str:
@@ -109,3 +119,48 @@ class User(Namespace[C]):
         }
         response = yield Request("/user/v1/lookup", method="POST", data=body)
         return json.loads(response.content)
+
+    @operation
+    def resolve_ids(self, users: List[str]) -> Steps[List[str]]:
+        """
+        Turn a mix of user IDs and handles into user IDs, which are what the
+        other methods take.
+
+        User IDs are kept without checking that they exist. Handles are looked
+        up together, in one request; with none, there is no request.
+
+        Args:
+            users: User IDs and handles (at most 100 handles), written as for
+                `lookup`.
+
+        Returns:
+            The user IDs, in the order given, with each user only once.
+
+        Raises:
+            ValueError: if a handle is empty or nobody has it. The message
+                names every handle that wasn't found.
+
+        Examples:
+
+                >>> fulcra_client.user.resolve_ids(["@alice"])
+                ['a24a9667-c2c6-4bbf-9a0f-4bef0afcb521']
+        """
+        handles = {user: clean_handle(user) for user in users if not is_uuid(user)}
+        if not all(handles.values()):
+            raise ValueError("a handle can't be empty")
+
+        user_ids: Dict[str, str] = {}
+        wanted = list(dict.fromkeys(handles.values()))
+        if wanted:
+            found = yield from User.lookup.steps(self, handles=wanted)
+            user_ids = {user["handle"]: user["fulcra_userid"] for user in found}
+
+        unknown = [repr(handle) for handle in wanted if handle not in user_ids]
+        if unknown:
+            which = "the handle" if len(unknown) == 1 else "these handles:"
+            raise ValueError(f"no Fulcra user has {which} {', '.join(unknown)}")
+        return list(
+            dict.fromkeys(
+                user_ids[handles[user]] if user in handles else user for user in users
+            )
+        )

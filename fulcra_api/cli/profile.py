@@ -2,12 +2,12 @@ import json
 
 import click
 
+from fulcra_api.client._user import is_uuid
 from fulcra_api.core import FulcraAPI
 from fulcra_api.exceptions import FulcraAPIError, FulcraHTTPError
 
 from .utils import (
     error_message,
-    is_uuid,
     pass_fulcra_api,
     reject_blank,
     requires_auth,

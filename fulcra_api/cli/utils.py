@@ -1,14 +1,13 @@
 import json
 import os
 import pathlib
-import uuid
 from datetime import datetime, timezone
 from functools import partial, wraps
 
 import click
 import dateparser
 
-from fulcra_api.client._user import clean_handle
+from fulcra_api.client._user import clean_handle, is_uuid
 from fulcra_api.core import FulcraAPI
 from fulcra_api.credentials import FulcraCredentials
 from fulcra_api.credentials_store import CredentialsFile
@@ -292,15 +291,6 @@ def reject_blank(ctx: click.Context, param: click.Parameter, value):
     if any(v is not None and not v.strip() for v in values):
         raise click.BadParameter("can't be empty", ctx=ctx, param=param)
     return value
-
-
-def is_uuid(value: str) -> bool:
-    """Whether `value` is a UUID, which every Fulcra user id is and no handle is."""
-    try:
-        uuid.UUID(value)
-    except ValueError:
-        return False
-    return True
 
 
 def resolve_user_id(ctx: click.Context, param: click.Parameter, value):

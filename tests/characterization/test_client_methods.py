@@ -1036,6 +1036,38 @@ BOTH_CLIENT_CASES = [
             )
         ],
     ),
+    Case(
+        "resolve_user_ids_mixed",
+        lambda api: api.user.resolve_ids(
+            [THIRD_USER_ID, "@Alice", "alice", OTHER_USER_ID, USER_ID]
+        ),
+        [
+            (
+                "POST",
+                "/user/v1/lookup",
+                [{"fulcra_userid": OTHER_USER_ID, "handle": "alice"}],
+            )
+        ],
+    ),
+    Case(
+        "resolve_user_ids_without_handles_makes_no_request",
+        lambda api: api.user.resolve_ids([OTHER_USER_ID, USER_ID, OTHER_USER_ID]),
+    ),
+    Case(
+        "resolve_user_ids_unknown_handles",
+        lambda api: api.user.resolve_ids(["nobody", "alice", "@Noone"]),
+        [
+            (
+                "POST",
+                "/user/v1/lookup",
+                [{"fulcra_userid": OTHER_USER_ID, "handle": "alice"}],
+            )
+        ],
+    ),
+    Case(
+        "resolve_user_ids_empty_handle_makes_no_request",
+        lambda api: api.user.resolve_ids(["alice", "@"]),
+    ),
 ]
 
 
