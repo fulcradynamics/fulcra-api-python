@@ -335,11 +335,12 @@ def resolve_user_id(ctx: click.Context, param: click.Parameter, value):
         raise click.BadParameter(error_message(exc), ctx=ctx, param=param)
     user_ids = {user["handle"]: user["fulcra_userid"] for user in found}
 
-    for handle in handles.values():
-        if handle not in user_ids:
-            raise click.BadParameter(
-                f"no Fulcra user has the handle {handle!r}", ctx=ctx, param=param
-            )
+    unknown = [repr(h) for h in dict.fromkeys(handles.values()) if h not in user_ids]
+    if unknown:
+        which = "the handle" if len(unknown) == 1 else "these handles:"
+        raise click.BadParameter(
+            f"no Fulcra user has {which} {', '.join(unknown)}", ctx=ctx, param=param
+        )
     resolved = tuple(
         dict.fromkeys(user_ids[handles[v]] if v in handles else v for v in values)
     )

@@ -113,6 +113,13 @@ def test_unknown_handle_is_refused(client, value):
         _resolve(client, value)
 
 
+def test_every_unknown_handle_is_named_once(client):
+    with pytest.raises(
+        click.BadParameter, match="no Fulcra user has these handles: 'alcie', 'bbo'$"
+    ):
+        _resolve(client, ("alcie", "alice", "bbo", "@Alcie"))
+
+
 @pytest.mark.parametrize("value", ["", " ", "@", ("alice", "@")])
 def test_blank_handle_is_refused_without_a_request(client, server, value):
     with pytest.raises(click.BadParameter, match="can't be empty"):
