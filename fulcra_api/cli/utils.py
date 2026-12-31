@@ -8,6 +8,7 @@ from functools import partial, wraps
 import click
 import dateparser
 
+from fulcra_api.client._user import clean_handle
 from fulcra_api.core import FulcraAPI
 from fulcra_api.credentials import FulcraCredentials
 from fulcra_api.credentials_store import CredentialsFile
@@ -300,14 +301,6 @@ def is_uuid(value: str) -> bool:
     except ValueError:
         return False
     return True
-
-
-def clean_handle(value: str) -> str:
-    """
-    A handle to look up, from how someone might write it ("@Alice"). The server
-    matches exactly, and no handle contains capitals or an "@".
-    """
-    return value.strip().removeprefix("@").lower()
 
 
 def resolve_user_id(ctx: click.Context, param: click.Parameter, value):

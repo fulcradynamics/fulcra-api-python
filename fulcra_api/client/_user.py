@@ -8,6 +8,14 @@ from ._namespace import C, Namespace, operation
 from ._transport import Request, Steps
 
 
+def clean_handle(value: str) -> str:
+    """
+    A handle to look up, from how someone might write it ("@Alice"). The server
+    matches exactly, and no handle contains capitals or an "@".
+    """
+    return value.strip().removeprefix("@").lower()
+
+
 class User(Namespace[C]):
     """The authenticated user's information and preferences."""
 
@@ -82,8 +90,8 @@ class User(Namespace[C]):
 
         Args:
             fulcra_userids: The user IDs to look up (at most 100)
-            handles: The handles to look up (at most 100). They must match
-                exactly: handles are lowercase, with no leading "@".
+            handles: The handles to look up (at most 100). Capitals and a
+                leading "@" are ignored, so "@Alice" finds "alice".
 
         Returns:
             One dict for each user found, with their `fulcra_userid` and
@@ -95,6 +103,9 @@ class User(Namespace[C]):
                 >>> fulcra_client.user.lookup(handles=["alice"])
                 [{'fulcra_userid': 'a24a9667-c2c6-4bbf-9a0f-4bef0afcb521', 'handle': 'alice'}]
         """
-        body = {"fulcra_userids": fulcra_userids or [], "handles": handles or []}
+        body = {
+            "fulcra_userids": fulcra_userids or [],
+            "handles": [clean_handle(handle) for handle in handles or []],
+        }
         response = yield Request("/user/v1/lookup", method="POST", data=body)
         return json.loads(response.content)

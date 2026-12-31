@@ -1,0 +1,28 @@
+{
+  "requests": [
+    {
+      "body": {
+        "json": {
+          "fulcra_userids": [],
+          "handles": [
+            "alice",
+            "bob"
+          ]
+        }
+      },
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "content-type": "application/json",
+        "user-agent": "<client user agent>"
+      },
+      "method": "POST",
+      "url": "https://api.fulcradynamics.com/user/v1/lookup"
+    }
+  ],
+  "result": [
+    {
+      "fulcra_userid": "22222222-2222-4222-8222-222222222222",
+      "handle": "alice"
+    }
+  ]
+}

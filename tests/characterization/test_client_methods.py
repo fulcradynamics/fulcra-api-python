@@ -1012,6 +1012,17 @@ BOTH_CLIENT_CASES = [
         ],
     ),
     Case(
+        "lookup_users_by_handle_as_written",
+        lambda api: api.user.lookup(handles=["@Alice", " bob "]),
+        [
+            (
+                "POST",
+                "/user/v1/lookup",
+                [{"fulcra_userid": OTHER_USER_ID, "handle": "alice"}],
+            )
+        ],
+    ),
+    Case(
         "lookup_users_by_id_and_handle",
         lambda api: api.user.lookup(fulcra_userids=[USER_ID], handles=["alice"]),
         [

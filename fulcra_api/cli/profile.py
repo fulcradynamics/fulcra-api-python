@@ -6,7 +6,6 @@ from fulcra_api.core import FulcraAPI
 from fulcra_api.exceptions import FulcraAPIError, FulcraHTTPError
 
 from .utils import (
-    clean_handle,
     error_message,
     is_uuid,
     pass_fulcra_api,
@@ -51,7 +50,7 @@ def show(fulcra_api: FulcraAPI, user: str | None):
         elif is_uuid(user):
             found = fulcra_api.user.lookup(fulcra_userids=[user])
         else:
-            found = fulcra_api.user.lookup(handles=[clean_handle(user)])
+            found = fulcra_api.user.lookup(handles=[user])
     except FulcraHTTPError as exc:
         raise click.ClickException(
             f"Failed to get profile: {error_message(exc)}"
