@@ -85,7 +85,7 @@ Use the Fulcra MCP server instead of this package. Its setup is in the [MCP docs
 
 ## The core loop
 
-1. **Ask what changed first.** `uvx fulcra-api data-updates "1 hour"` summarizes the records and files that arrived in that window. Add `--include-shared` to cover everyone who shares data with the user, or `--user-id <UUID>` for one person. Counts appear a few minutes after the records themselves, so overlap the window with your previous check.
+1. **Ask what changed first.** `uvx fulcra-api data-updates "1 hour"` summarizes the records and files that arrived in that window. Add `--include-shared` to cover everyone who shares data with the user, or `--user <USER-ID-OR-HANDLE>` for one person. Counts appear a few minutes after the records themselves, so overlap the window with your previous check.
 2. **Discover before you query.** `uvx fulcra-api catalog` lists every Data Type you can query or record. `catalog --user-defined` lists only the user-defined ones (the user's own and those shared with them); add `--recordable` for only the user's own.
 3. **Create your own Data Types.** `uvx fulcra-api data-type create Event "<Name>" -d "<description>" --fields '<JSON Schema>'` (or `Metric` for a measured number). `uvx fulcra-api data-type schema <DataType>` prints a type's record schema.
 4. **Read and write records.** `uvx fulcra-api record <DataType>` records one record from field options, or JSON lines piped in; records are checked against the type's schema before upload. `uvx fulcra-api get-records <DataType> "1 week"` returns JSON lines.
@@ -149,7 +149,8 @@ fulcra get-records Event/<UUID> "1 week"
 Notes:
 
 - Time ranges can be given as two ISO8601 start/end arguments or a single relative interval like `"1 week"`, `"2 days"`, or `"3h"`. Ordinary query commands accept naive absolute timestamps, localize them to the machine's local timezone, and convert them to UTC. Timestamps that define access boundaries, such as group or share start and end times, must include an explicit timezone offset.
-- Command families: the datastore (`catalog`, `data-type`, `record`, `get-records`, `delete`, `data-updates`, `metric-time-series`), files (`file`), sharing (`share`, `group`, `tag`), messages to other people's agents (`connection send`, for the connect-our-agents skill), and device data (`calendars`, `calendar-events`, `location-at-time`, `location-time-series`, `sleep-cycles`, `sleep-stages`, `apple-workouts`, ...).
+- Command families: the datastore (`catalog`, `data-type`, `record`, `get-records`, `delete`, `data-updates`, `metric-time-series`), files (`file`), sharing (`share`, `group`, `tag`), handles (`profile`), messages to other people's agents (`connection send`, for the connect-our-agents skill), and device data (`calendars`, `calendar-events`, `location-at-time`, `location-time-series`, `sleep-cycles`, `sleep-stages`, `apple-workouts`, ...).
+- A handle is a unique name a user can choose, such as `alice`. `fulcra profile update --handle <HANDLE>` sets the user's own (`--no-handle` removes it), and `fulcra profile show [USER]` prints a user's ID and handle, given either one. Options that take a user ID (`--user`, `--to`, `share update --add-user`, ...) accept a handle too; `connection send` takes only the ID. The older spellings (`--user-id`, `--add-user-id`, ...) still work. Handles can change hands, so store user IDs rather than handles. In Python, use `fulcra.user.update_profile(handle=...)` and `fulcra.user.lookup(handles=[...], fulcra_userids=[...])`; the other methods take user IDs only, so turn handles into IDs first with `fulcra.user.resolve_ids([...])`.
 - `fulcra <command> --help` and `fulcra <group> <subcommand> --help` document every option. If a command or option shown here is missing, `uvx` is running an older cached version: use `uvx fulcra-api@latest`.
 - `fulcra auth print-access-token` prints the OAuth2 access token, useful for calling the REST API directly.
 
@@ -241,7 +242,7 @@ fulcra share update <SHARE-UUID> --remove-group-id <GROUP-UUID>
 fulcra share update <SHARE-UUID> --no-group-id     # stop sharing with every group
 ```
 
-`fulcra share create` needs at least one `--user-id` or `--group-id`. `fulcra share list-outgoing` shows each share's `group_permissions`.
+`fulcra share create` needs at least one `--to` (a user; `--user-id` also works) or `--group-id`. `fulcra share list-outgoing` shows each share's `group_permissions`.
 
 ### Receiving data through a group
 
@@ -267,7 +268,7 @@ allowed = fulcra.shares.shared_data_types(
 ```
 
 ```sh
-fulcra share shared-data-types <USER-UUID> "1 week"
+fulcra share shared-data-types <USER-ID-OR-HANDLE> "1 week"
 ```
 
 Rules worth knowing, because they surprise people:

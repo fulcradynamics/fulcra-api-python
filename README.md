@@ -36,15 +36,16 @@ fulcra get-records Event/<UUID> "1 week"
 fulcra file upload notes.md /projects/beta/notes.md
 fulcra file download /projects/beta/notes.md -
 
-# Share exactly one data type with another Fulcra user
-fulcra share create --name "Project decisions" --data-type Event/<UUID> --user-id <USER-UUID>
+# Share exactly one data type with another Fulcra user, by their handle or user ID
+fulcra share create --name "Project decisions" --data-type Event/<UUID> --to <USER-ID-OR-HANDLE>
 ```
 
-The commands fall into four groups:
+The commands fall into these groups:
 
 - **Data types and records:** `catalog`, `data-type`, `record`, `get-records`, `delete`, `data-updates`, `metric-time-series`.
 - **Files:** `file`.
 - **Sharing:** `share`, `group`, `tag`.
+- **Profiles:** `profile`, for setting your handle and looking up other users'.
 - **Agent connections:** `connection send`, for messages to other people's agents.
 - **Device data:** synced by the optional Context by Fulcra iOS app. `calendars`, `calendar-events`, `location-at-time`, `location-time-series`, `sleep-cycles`, `sleep-stages`, `apple-workouts`, and others.
 

@@ -20,7 +20,7 @@ from .utils import (
     pass_fulcra_api,
     reject_blank,
     requires_auth,
-    valid_user_id,
+    resolve_user_id,
 )
 
 
@@ -32,11 +32,13 @@ def file():
 @file.command("list", short_help="List files")
 @click.argument("path", type=str, default="/")
 @click.option(
+    "--user",
     "--user-id",
+    "user_id",
     type=str,
-    callback=valid_user_id,
+    callback=resolve_user_id,
     default=None,
-    help="Fulcra user ID of which files to fetch.",
+    help="Fulcra user ID or handle of the user whose files to fetch.",
 )
 @pass_fulcra_api
 @requires_auth
@@ -73,11 +75,13 @@ def file_list(fulcra_api: FulcraAPI, path: str, user_id: str | None):
 @file.command("stat", short_help="Get information about a file")
 @click.argument("path", type=str)
 @click.option(
+    "--user",
     "--user-id",
+    "user_id",
     type=str,
-    callback=valid_user_id,
+    callback=resolve_user_id,
     default=None,
-    help="Fulcra user ID of which files to fetch.",
+    help="Fulcra user ID or handle of the user whose files to fetch.",
 )
 @pass_fulcra_api
 @requires_auth
@@ -127,11 +131,13 @@ def file_stat(fulcra_api: FulcraAPI, path: str, user_id: str | None):
     "local_file", type=click.Path(allow_dash=True), required=False, default=None
 )
 @click.option(
+    "--user",
     "--user-id",
+    "user_id",
     type=str,
-    callback=valid_user_id,
+    callback=resolve_user_id,
     default=None,
-    help="Fulcra user ID of which files to fetch.",
+    help="Fulcra user ID or handle of the user whose files to fetch.",
 )
 @pass_fulcra_api
 @requires_auth
@@ -216,7 +222,8 @@ def file_download(
     "user_ids",
     multiple=True,
     required=True,
-    help="Fulcra user ID to share the file with. Can be specified multiple times.",
+    callback=resolve_user_id,
+    help="Fulcra user ID or handle to share the file with. Can be specified multiple times.",
 )
 @click.option(
     "--name",

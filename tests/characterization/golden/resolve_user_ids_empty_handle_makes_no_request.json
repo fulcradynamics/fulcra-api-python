@@ -1,0 +1,7 @@
+{
+  "raises": {
+    "message": "a handle can't be empty",
+    "type": "ValueError"
+  },
+  "requests": []
+}

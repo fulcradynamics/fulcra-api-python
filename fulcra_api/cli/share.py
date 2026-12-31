@@ -14,8 +14,8 @@ from .utils import (
     pass_fulcra_api,
     reject_blank,
     requires_auth,
+    resolve_user_id,
     time_range,
-    valid_user_id,
     valid_share_types,
 )
 
@@ -84,11 +84,12 @@ def list_incoming(fulcra_api: FulcraAPI):
     help="File or directory to share the latest version of.",
 )
 @click.option(
+    "--to",
     "--user-id",
     "user_ids",
     multiple=True,
-    callback=valid_user_id,
-    help="User ID to share with",
+    callback=resolve_user_id,
+    help="Fulcra user ID or handle to share with (can be specified multiple times)",
 )
 @click.option(
     "--group-id",
@@ -128,7 +129,7 @@ def create(
     """
     Create a new share to share a specific subset of your data with other users.
 
-    Recipients can be individual users (--user-id), data groups
+    Recipients can be individual users (--to), data groups
     (--group-id), or both; at least one is required.  Sharing with a group
     grants read-only access to everyone currently participating in it: members who join
     later gain access, and members who leave lose it.  You do not have to own a
@@ -138,11 +139,11 @@ def create(
 
     \b
     Share specific data types with a user:
-    fulcra share create --name "Research Study" --data-type HeartRate --data-type StepCount --user-id <USER-UUID>
+    fulcra share create --name "Research Study" --data-type HeartRate --data-type StepCount --to <USER-ID-OR-HANDLE>
 
     \b
     Share all data types:
-    fulcra share create --name "Full Access" --share-all --user-id <USER-UUID>
+    fulcra share create --name "Full Access" --share-all --to <USER-ID-OR-HANDLE>
 
     \b
     Share step counts with everyone in a group:
@@ -150,10 +151,10 @@ def create(
 
     \b
     Share all files in the /collaboration/context/ directory:
-    fulcra share create --name "Context files" --file /collaboration/context/ --user-id <USER-UUID>
+    fulcra share create --name "Context files" --file /collaboration/context/ --to <USER-ID-OR-HANDLE>
     """
     if not user_ids and not group_ids:
-        raise click.UsageError("Must specify at least one --user-id or --group-id")
+        raise click.UsageError("Must specify at least one --to or --group-id")
 
     # Validate data types against catalog
     share_types = list(data_types)
@@ -279,22 +280,28 @@ def leave(fulcra_api: FulcraAPI, grant_id: str):
     help="Replace all files or directories sharing the latest version with this list. Can be specified multiple times.",
 )
 @click.option(
+    "--add-user",
     "--add-user-id",
     "add_user_ids",
     multiple=True,
-    help="Add a user to share with (can be specified multiple times)",
+    callback=resolve_user_id,
+    help="Add a user to share with, by user ID or handle (can be specified multiple times)",
 )
 @click.option(
+    "--remove-user",
     "--remove-user-id",
     "remove_user_ids",
     multiple=True,
-    help="Remove a user from the share (can be specified multiple times)",
+    callback=resolve_user_id,
+    help="Remove a user from the share, by user ID or handle (can be specified multiple times)",
 )
 @click.option(
+    "--set-user",
     "--set-user-id",
     "set_user_ids",
     multiple=True,
-    help="Replace all users with this list (can be specified multiple times)",
+    callback=resolve_user_id,
+    help="Replace all users with this list of user IDs or handles (can be specified multiple times)",
 )
 @click.option(
     "--add-group-id",
@@ -431,7 +438,7 @@ def update(
 
     \b
     Add users and remove data types in one command:
-    fulcra share update <SHARE-UUID> --add-user-id <USER-UUID> --remove-data-type StepCount
+    fulcra share update <SHARE-UUID> --add-user <USER-ID-OR-HANDLE> --remove-data-type StepCount
 
     \b
     Share with everyone in a group:
@@ -497,7 +504,7 @@ def update(
     # Validate mutual exclusivity for user IDs
     if set_user_ids and (add_user_ids or remove_user_ids):
         raise click.UsageError(
-            "--set-user-id cannot be used with --add-user-id or --remove-user-id"
+            "--set-user cannot be used with --add-user or --remove-user"
         )
 
     # Validate mutual exclusivity for group IDs
@@ -662,19 +669,19 @@ def update(
     "shared-data-types",
     short_help="Summarize what a user shares with you over a time range",
 )
-@click.argument("user_id")
+@click.argument("user_id", metavar="USER", callback=resolve_user_id)
 @time_range
 @pass_fulcra_api
 @requires_auth
 def shared_data_types(
     fulcra_api: FulcraAPI, user_id: str, start_time: datetime, end_time: datetime
 ):
-    """Summarize the data types USER_ID shares with you across TIME_RANGE.
+    """Summarize the data types USER shares with you across TIME_RANGE.
 
     Use this before querying someone else's data, instead of discovering the
     limits of your access by being denied.
 
-    USER_ID: Fulcra user ID of the person sharing with you
+    USER: Fulcra user ID or handle of the person sharing with you
 
     TIME_RANGE: Two start & end date arguments in ISO8601 format or a single
     interval argument relative to the current time ("1 week", "2 days", "3h", etc.)
@@ -692,7 +699,7 @@ def shared_data_types(
 
     \b
     What can this user share with me over the past week?
-    fulcra share shared-data-types <USER-UUID> "1 week"
+    fulcra share shared-data-types <USER-ID-OR-HANDLE> "1 week"
     """
     try:
         resp = fulcra_api.shares.shared_data_types(user_id, start_time, end_time)

@@ -978,6 +978,96 @@ BOTH_CLIENT_CASES = [
             FulcraCredentials(access_token=make_jwt({"exp": 1000})),
         ),
     ),
+    # --- user profiles
+    Case(
+        "update_profile_set_handle",
+        lambda api: api.user.update_profile(handle="alice"),
+        [("POST", "/user/v1/profile", {"fulcra_userid": USER_ID, "handle": "alice"})],
+    ),
+    Case(
+        "update_profile_clear_handle",
+        lambda api: api.user.update_profile(handle=None),
+        [("POST", "/user/v1/profile", {"fulcra_userid": USER_ID, "handle": None})],
+    ),
+    Case(
+        "lookup_users_by_id",
+        lambda api: api.user.lookup(fulcra_userids=[OTHER_USER_ID]),
+        [
+            (
+                "POST",
+                "/user/v1/lookup",
+                [{"fulcra_userid": OTHER_USER_ID, "handle": None}],
+            )
+        ],
+    ),
+    Case(
+        "lookup_users_by_handle",
+        lambda api: api.user.lookup(handles=["alice", "nobody"]),
+        [
+            (
+                "POST",
+                "/user/v1/lookup",
+                [{"fulcra_userid": OTHER_USER_ID, "handle": "alice"}],
+            )
+        ],
+    ),
+    Case(
+        "lookup_users_by_handle_as_written",
+        lambda api: api.user.lookup(handles=["@Alice", " bob "]),
+        [
+            (
+                "POST",
+                "/user/v1/lookup",
+                [{"fulcra_userid": OTHER_USER_ID, "handle": "alice"}],
+            )
+        ],
+    ),
+    Case(
+        "lookup_users_by_id_and_handle",
+        lambda api: api.user.lookup(fulcra_userids=[USER_ID], handles=["alice"]),
+        [
+            (
+                "POST",
+                "/user/v1/lookup",
+                [
+                    {"fulcra_userid": USER_ID, "handle": None},
+                    {"fulcra_userid": OTHER_USER_ID, "handle": "alice"},
+                ],
+            )
+        ],
+    ),
+    Case(
+        "resolve_user_ids_mixed",
+        lambda api: api.user.resolve_ids(
+            [THIRD_USER_ID, "@Alice", "alice", OTHER_USER_ID, USER_ID]
+        ),
+        [
+            (
+                "POST",
+                "/user/v1/lookup",
+                [{"fulcra_userid": OTHER_USER_ID, "handle": "alice"}],
+            )
+        ],
+    ),
+    Case(
+        "resolve_user_ids_without_handles_makes_no_request",
+        lambda api: api.user.resolve_ids([OTHER_USER_ID, USER_ID, OTHER_USER_ID]),
+    ),
+    Case(
+        "resolve_user_ids_unknown_handles",
+        lambda api: api.user.resolve_ids(["nobody", "alice", "@Noone"]),
+        [
+            (
+                "POST",
+                "/user/v1/lookup",
+                [{"fulcra_userid": OTHER_USER_ID, "handle": "alice"}],
+            )
+        ],
+    ),
+    Case(
+        "resolve_user_ids_empty_handle_makes_no_request",
+        lambda api: api.user.resolve_ids(["alice", "@"]),
+    ),
 ]
 
 

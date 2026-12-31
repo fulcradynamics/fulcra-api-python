@@ -1,0 +1,27 @@
+{
+  "raises": {
+    "message": "no Fulcra user has these handles: 'nobody', 'noone'",
+    "type": "ValueError"
+  },
+  "requests": [
+    {
+      "body": {
+        "json": {
+          "fulcra_userids": [],
+          "handles": [
+            "nobody",
+            "alice",
+            "noone"
+          ]
+        }
+      },
+      "headers": {
+        "authorization": "Bearer <access token>",
+        "content-type": "application/json",
+        "user-agent": "<client user agent>"
+      },
+      "method": "POST",
+      "url": "https://api.fulcradynamics.com/user/v1/lookup"
+    }
+  ]
+}

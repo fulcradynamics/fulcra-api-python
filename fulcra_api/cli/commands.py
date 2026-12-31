@@ -19,8 +19,8 @@ from .utils import (
     requires_auth,
     resolve_data_source,
     resolve_data_type,
+    resolve_user_id,
     time_range,
-    valid_user_id,
 )
 
 
@@ -641,12 +641,14 @@ def sleep_cycles_aggregated(
 
 @click.command("get-records", short_help="Return raw sample records for a data type")
 @click.option(
+    "--user",
     "--user-id",
+    "user_id",
     type=str,
-    callback=valid_user_id,
+    callback=resolve_user_id,
     default=None,
     is_eager=True,
-    help="Fulcra user ID to query data for (requires an active datashare from that user).",
+    help="Fulcra user ID or handle to query data for (requires an active datashare from that user).",
 )
 @click.argument(
     "data_type",
@@ -695,7 +697,7 @@ def get_records(
 
     # data_type is a list of resolved catalog entries (see resolve_data_type)
     if user_id and group_id:
-        raise click.UsageError("--user-id cannot be used with --group-id")
+        raise click.UsageError("--user cannot be used with --group-id")
     source = resolve_data_source(fulcra_api, group_id, participant_id)
 
     results = []
@@ -770,11 +772,13 @@ def get_records(
     help="Filter by API version. When used with --data-type, fetches specific version including schema.",
 )
 @click.option(
+    "--user",
     "--user-id",
+    "user_id",
     type=str,
-    callback=valid_user_id,
+    callback=resolve_user_id,
     default=None,
-    help="Fulcra user ID of which data types to fetch.",
+    help="Fulcra user ID or handle of the user whose data types to fetch.",
 )
 @pass_fulcra_api
 @requires_auth
@@ -812,7 +816,7 @@ def catalog(
 
     \b
     User-defined data types one person shares with you:
-    fulcra catalog --user-defined --user-id <USER-UUID>
+    fulcra catalog --user-defined --user <USER-ID-OR-HANDLE>
 
     \b
     Base types to build a new data type on:
@@ -918,12 +922,14 @@ def user_info(fulcra_api: FulcraAPI):
     "data-updates", short_help="Return data/file updates that occurred during a period"
 )
 @click.option(
+    "--user",
     "--user-id",
+    "user_id",
     type=str,
-    callback=valid_user_id,
+    callback=resolve_user_id,
     default=None,
     is_eager=True,
-    help="Fulcra user ID to query data updates for (requires an active datashare from that user).",
+    help="Fulcra user ID or handle to query data updates for (requires an active datashare from that user).",
 )
 @click.option(
     "--include-shared",
@@ -963,14 +969,14 @@ def data_updates(
 
     \b
     What changed in the data one person shares with you:
-    fulcra data-updates "1 day" --user-id <USER-UUID>
+    fulcra data-updates "1 day" --user <USER-ID-OR-HANDLE>
 
     \b
     What changed for you and everyone who shares with you:
     fulcra data-updates "1 hour" --include-shared
     """
     if user_id is not None and include_shared:
-        raise click.UsageError("Use either --user-id or --include-shared, not both.")
+        raise click.UsageError("Use either --user or --include-shared, not both.")
     try:
         resp = fulcra_api.data_updates(
             start_time=start_time,

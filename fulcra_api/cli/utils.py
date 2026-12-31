@@ -1,7 +1,6 @@
 import json
 import os
 import pathlib
-import uuid
 from datetime import datetime, timezone
 from functools import partial, wraps
 
@@ -137,6 +136,25 @@ def resolve_data_source(fulcra_api: FulcraAPI, group_id, participant_id):
     return fulcra_api
 
 
+def _callback_client(ctx: click.Context) -> FulcraAPI:
+    """
+    The client, for a parameter callback that makes requests. Callbacks run
+    during parsing, before @requires_auth on the command body, so this gives
+    the same friendly error when nobody is logged in.
+    """
+    fulcra_api = ctx.find_object(FulcraAPI)
+    if fulcra_api is None:
+        raise RuntimeError(
+            "Invoked a parameter callback without a FulcraAPI context object; "
+            "the parent command group must set ctx.obj."
+        )
+    if fulcra_api.fulcra_credentials is None:
+        raise click.ClickException(
+            "No credentials found, please run `fulcra auth login`"
+        )
+    return fulcra_api
+
+
 def resolve_data_type(
     *,
     allow_multiple: bool = False,
@@ -156,7 +174,7 @@ def resolve_data_type(
     Params:
         allow_multiple: Return every matching API version instead of raising when
             the type resolves to more than one entry. The command receives a list.
-        user_id_param: Name of a sibling parameter holding a --user-id value. That
+        user_id_param: Name of a sibling parameter holding a --user value. That
             parameter must be declared with is_eager=True so it is parsed before
             this callback runs.
         api_version_param: Name of a sibling parameter holding an --api-version
@@ -176,20 +194,7 @@ def resolve_data_type(
         if not value.strip():
             raise click.BadParameter("a data type is required", ctx=ctx, param=param)
 
-        fulcra_api = ctx.find_object(FulcraAPI)
-        if fulcra_api is None:
-            raise RuntimeError(
-                "Invoked resolve_data_type callback without a FulcraAPI "
-                "context object; the parent command group must set ctx.obj."
-            )
-
-        # This callback runs during parsing, before @requires_auth on the command
-        # body, so surface the same friendly error here.
-        if fulcra_api.fulcra_credentials is None:
-            raise click.ClickException(
-                "No credentials found, please run `fulcra auth login`"
-            )
-
+        fulcra_api = _callback_client(ctx)
         user_id = ctx.params.get(user_id_param) if user_id_param else None
         if user_id is None and default_to_authenticated:
             user_id = fulcra_api.get_fulcra_userid()
@@ -276,7 +281,7 @@ def tolerate_unencodable_output(*streams) -> None:
 def reject_blank(ctx: click.Context, param: click.Parameter, value):
     """
     Option/argument callback refusing an empty or whitespace-only value, which
-    is almost always an unset shell variable (`--user-id "$USER_ID"`). Passing
+    is almost always an unset shell variable (`--user "$USER_ID"`). Passing
     it on would quietly change the command's meaning -- an empty user id reads
     your own data, an empty filter matches everything. A value that wasn't given
     at all (None) is left alone. Handles repeatable options (tuples) too.
@@ -287,23 +292,21 @@ def reject_blank(ctx: click.Context, param: click.Parameter, value):
     return value
 
 
-def valid_user_id(ctx: click.Context, param: click.Parameter, value):
+def resolve_user_id(ctx: click.Context, param: click.Parameter, value):
     """
-    Callback for --user-id options: refuses a blank value (see reject_blank) or
-    one that isn't a UUID, which every Fulcra user id is. Otherwise the server
-    rejects it, and the error surfaces as a problem with some other argument.
+    Callback for user ID parameters, which also accept a handle: the command
+    receives user IDs only (see `user.resolve_ids`). Refuses a blank value (see
+    reject_blank) and a handle nobody has.
     """
     reject_blank(ctx, param, value)
-    for v in value if isinstance(value, tuple) else (value,):
-        if v is None:
-            continue
-        try:
-            uuid.UUID(v)
-        except ValueError:
-            raise click.BadParameter(
-                f"must be a Fulcra user ID (a UUID), got {v!r}", ctx=ctx, param=param
-            )
-    return value
+    if not value:  # not given
+        return value
+    users = value if isinstance(value, tuple) else (value,)
+    try:
+        user_ids = _callback_client(ctx).user.resolve_ids(list(users))
+    except (ValueError, FulcraHTTPError) as exc:
+        raise click.BadParameter(error_message(exc), ctx=ctx, param=param)
+    return tuple(user_ids) if isinstance(value, tuple) else user_ids[0]
 
 
 def parse_time(ctx: click.Context, param: click.Parameter, value: str) -> datetime:
