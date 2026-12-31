@@ -268,7 +268,7 @@ allowed = fulcra.shares.shared_data_types(
 ```
 
 ```sh
-fulcra share shared-data-types <USER-UUID> "1 week"
+fulcra share shared-data-types <USER> "1 week"
 ```
 
 Rules worth knowing, because they surprise people:

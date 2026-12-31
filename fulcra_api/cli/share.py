@@ -669,19 +669,19 @@ def update(
     "shared-data-types",
     short_help="Summarize what a user shares with you over a time range",
 )
-@click.argument("user_id", callback=resolve_user_id)
+@click.argument("user_id", metavar="USER", callback=resolve_user_id)
 @time_range
 @pass_fulcra_api
 @requires_auth
 def shared_data_types(
     fulcra_api: FulcraAPI, user_id: str, start_time: datetime, end_time: datetime
 ):
-    """Summarize the data types USER_ID shares with you across TIME_RANGE.
+    """Summarize the data types USER shares with you across TIME_RANGE.
 
     Use this before querying someone else's data, instead of discovering the
     limits of your access by being denied.
 
-    USER_ID: Fulcra user ID or handle of the person sharing with you
+    USER: Fulcra user ID or handle of the person sharing with you
 
     TIME_RANGE: Two start & end date arguments in ISO8601 format or a single
     interval argument relative to the current time ("1 week", "2 days", "3h", etc.)
@@ -699,7 +699,7 @@ def shared_data_types(
 
     \b
     What can this user share with me over the past week?
-    fulcra share shared-data-types <USER-UUID> "1 week"
+    fulcra share shared-data-types alice "1 week"
     """
     try:
         resp = fulcra_api.shares.shared_data_types(user_id, start_time, end_time)
