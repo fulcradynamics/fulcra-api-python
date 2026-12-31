@@ -139,11 +139,11 @@ def create(
 
     \b
     Share specific data types with a user:
-    fulcra share create --name "Research Study" --data-type HeartRate --data-type StepCount --to alice
+    fulcra share create --name "Research Study" --data-type HeartRate --data-type StepCount --to <USER-ID-OR-HANDLE>
 
     \b
     Share all data types:
-    fulcra share create --name "Full Access" --share-all --to alice
+    fulcra share create --name "Full Access" --share-all --to <USER-ID-OR-HANDLE>
 
     \b
     Share step counts with everyone in a group:
@@ -151,7 +151,7 @@ def create(
 
     \b
     Share all files in the /collaboration/context/ directory:
-    fulcra share create --name "Context files" --file /collaboration/context/ --to alice
+    fulcra share create --name "Context files" --file /collaboration/context/ --to <USER-ID-OR-HANDLE>
     """
     if not user_ids and not group_ids:
         raise click.UsageError("Must specify at least one --to or --group-id")
@@ -438,7 +438,7 @@ def update(
 
     \b
     Add users and remove data types in one command:
-    fulcra share update <SHARE-UUID> --add-user alice --remove-data-type StepCount
+    fulcra share update <SHARE-UUID> --add-user <USER-ID-OR-HANDLE> --remove-data-type StepCount
 
     \b
     Share with everyone in a group:
@@ -699,7 +699,7 @@ def shared_data_types(
 
     \b
     What can this user share with me over the past week?
-    fulcra share shared-data-types alice "1 week"
+    fulcra share shared-data-types <USER-ID-OR-HANDLE> "1 week"
     """
     try:
         resp = fulcra_api.shares.shared_data_types(user_id, start_time, end_time)

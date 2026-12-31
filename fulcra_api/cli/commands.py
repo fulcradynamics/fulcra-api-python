@@ -816,7 +816,7 @@ def catalog(
 
     \b
     User-defined data types one person shares with you:
-    fulcra catalog --user-defined --user alice
+    fulcra catalog --user-defined --user <USER-ID-OR-HANDLE>
 
     \b
     Base types to build a new data type on:
@@ -969,7 +969,7 @@ def data_updates(
 
     \b
     What changed in the data one person shares with you:
-    fulcra data-updates "1 day" --user alice
+    fulcra data-updates "1 day" --user <USER-ID-OR-HANDLE>
 
     \b
     What changed for you and everyone who shares with you:

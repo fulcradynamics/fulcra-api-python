@@ -38,7 +38,7 @@ def show(fulcra_api: FulcraAPI, user: str | None):
 
     \b
     The user ID behind a handle:
-    fulcra profile show alice
+    fulcra profile show <HANDLE>
 
     \b
     The handle of a user ID:
@@ -86,7 +86,7 @@ def update(fulcra_api: FulcraAPI, handle: str | None, no_handle: bool):
 
     \b
     Set or change your handle:
-    fulcra profile update --handle alice
+    fulcra profile update --handle <HANDLE>
 
     \b
     Remove your handle:

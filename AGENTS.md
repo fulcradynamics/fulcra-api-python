@@ -85,7 +85,7 @@ Use the Fulcra MCP server instead of this package. Its setup is in the [MCP docs
 
 ## The core loop
 
-1. **Ask what changed first.** `uvx fulcra-api data-updates "1 hour"` summarizes the records and files that arrived in that window. Add `--include-shared` to cover everyone who shares data with the user, or `--user <USER>` (a user ID or handle) for one person. Counts appear a few minutes after the records themselves, so overlap the window with your previous check.
+1. **Ask what changed first.** `uvx fulcra-api data-updates "1 hour"` summarizes the records and files that arrived in that window. Add `--include-shared` to cover everyone who shares data with the user, or `--user <USER-ID-OR-HANDLE>` for one person. Counts appear a few minutes after the records themselves, so overlap the window with your previous check.
 2. **Discover before you query.** `uvx fulcra-api catalog` lists every Data Type you can query or record. `catalog --user-defined` lists only the user-defined ones (the user's own and those shared with them); add `--recordable` for only the user's own.
 3. **Create your own Data Types.** `uvx fulcra-api data-type create Event "<Name>" -d "<description>" --fields '<JSON Schema>'` (or `Metric` for a measured number). `uvx fulcra-api data-type schema <DataType>` prints a type's record schema.
 4. **Read and write records.** `uvx fulcra-api record <DataType>` records one record from field options, or JSON lines piped in; records are checked against the type's schema before upload. `uvx fulcra-api get-records <DataType> "1 week"` returns JSON lines.
@@ -268,7 +268,7 @@ allowed = fulcra.shares.shared_data_types(
 ```
 
 ```sh
-fulcra share shared-data-types <USER> "1 week"
+fulcra share shared-data-types <USER-ID-OR-HANDLE> "1 week"
 ```
 
 Rules worth knowing, because they surprise people:

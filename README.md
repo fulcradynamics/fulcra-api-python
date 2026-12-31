@@ -37,7 +37,7 @@ fulcra file upload notes.md /projects/beta/notes.md
 fulcra file download /projects/beta/notes.md -
 
 # Share exactly one data type with another Fulcra user, by their handle or user ID
-fulcra share create --name "Project decisions" --data-type Event/<UUID> --to alice
+fulcra share create --name "Project decisions" --data-type Event/<UUID> --to <USER-ID-OR-HANDLE>
 ```
 
 The commands fall into these groups:
