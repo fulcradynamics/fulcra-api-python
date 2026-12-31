@@ -186,8 +186,8 @@ def test_catalog_refuses_a_blank_data_type_filter():
 
 
 def test_unknown_user_is_refused_as_itself_not_as_data_type():
-    client = _no_network_client()
-    client.user.lookup = lambda **kwargs: []
+    client = offline_client()
+    fake_backend(client).routes = {("POST", "/user/v1/lookup"): []}
     result = CliRunner().invoke(
         get_records, ["HeartRate", "1 day", "--user-id", "nobody"], obj=client
     )

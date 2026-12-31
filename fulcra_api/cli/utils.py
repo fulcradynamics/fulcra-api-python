@@ -7,7 +7,6 @@ from functools import partial, wraps
 import click
 import dateparser
 
-from fulcra_api.client._user import clean_handle, is_uuid
 from fulcra_api.core import FulcraAPI
 from fulcra_api.credentials import FulcraCredentials
 from fulcra_api.credentials_store import CredentialsFile
@@ -296,38 +295,18 @@ def reject_blank(ctx: click.Context, param: click.Parameter, value):
 def resolve_user_id(ctx: click.Context, param: click.Parameter, value):
     """
     Callback for user ID parameters, which also accept a handle: the command
-    receives user IDs only. Refuses a blank value (see reject_blank) and a
-    handle nobody has.
-
-    User IDs are passed on without a request. A repeatable option's handles are
-    looked up together, and a user given twice is passed on once.
+    receives user IDs only (see `user.resolve_ids`). Refuses a blank value (see
+    reject_blank) and a handle nobody has.
     """
     reject_blank(ctx, param, value)
-    values = value if isinstance(value, tuple) else (value,)
-    handles = {v: clean_handle(v) for v in values if v is not None and not is_uuid(v)}
-    if not handles:
+    if not value:  # not given
         return value
-
-    if not all(handles.values()):
-        raise click.BadParameter("a handle can't be empty", ctx=ctx, param=param)
+    users = value if isinstance(value, tuple) else (value,)
     try:
-        found = _callback_client(ctx).user.lookup(
-            handles=list(dict.fromkeys(handles.values()))
-        )
-    except FulcraHTTPError as exc:
+        user_ids = _callback_client(ctx).user.resolve_ids(list(users))
+    except (ValueError, FulcraHTTPError) as exc:
         raise click.BadParameter(error_message(exc), ctx=ctx, param=param)
-    user_ids = {user["handle"]: user["fulcra_userid"] for user in found}
-
-    unknown = [repr(h) for h in dict.fromkeys(handles.values()) if h not in user_ids]
-    if unknown:
-        which = "the handle" if len(unknown) == 1 else "these handles:"
-        raise click.BadParameter(
-            f"no Fulcra user has {which} {', '.join(unknown)}", ctx=ctx, param=param
-        )
-    resolved = tuple(
-        dict.fromkeys(user_ids[handles[v]] if v in handles else v for v in values)
-    )
-    return resolved if isinstance(value, tuple) else resolved[0]
+    return tuple(user_ids) if isinstance(value, tuple) else user_ids[0]
 
 
 def parse_time(ctx: click.Context, param: click.Parameter, value: str) -> datetime:

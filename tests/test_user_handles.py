@@ -105,6 +105,11 @@ def test_a_user_given_twice_is_passed_on_once(client, server):
     assert server.lookups[0]["handles"] == ["alice"]
 
 
+def test_a_user_id_given_twice_is_passed_on_once(client, server):
+    assert _resolve(client, (BOB, ALICE, BOB)) == (BOB, ALICE)
+    assert server.lookups == []
+
+
 @pytest.mark.parametrize("value", ["alcie", ("alice", "alcie")])
 def test_unknown_handle_is_refused(client, value):
     with pytest.raises(
